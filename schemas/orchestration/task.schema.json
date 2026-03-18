@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/orchestration/task.schema.json",
+  "title": "Task",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workspace_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "task_type": {
+      "type": "string",
+      "enum": [
+        "discover_toolchains",
+        "select_toolchain",
+        "open_project",
+        "create_project",
+        "add_sources",
+        "add_constraints",
+        "remove_project_reference",
+        "run_synthesis",
+        "run_implementation",
+        "generate_bitstream",
+        "read_timing_summary",
+        "read_utilization_summary"
+      ]
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "waiting_for_input",
+        "cancel_requested",
+        "succeeded",
+        "partial_success",
+        "failed",
+        "canceled"
+      ]
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "validation",
+        "binding_resolution",
+        "session_prepare",
+        "project_prepare",
+        "tool_execution",
+        "report_collect",
+        "visibility_sync",
+        "result_finalize"
+      ]
+    },
+    "visible_step": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "project_opened",
+        "sources_updated",
+        "constraints_updated",
+        "synthesis_completed",
+        "implementation_completed",
+        "timing_report_opened",
+        "block_design_opened",
+        "simulation_result_opened",
+        null
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "started_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "ended_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "cancel_requested": {
+      "type": "boolean"
+    },
+    "log_ref": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "task_id",
+    "workspace_id",
+    "task_type",
+    "state",
+    "stage",
+    "visible_step",
+    "created_at",
+    "started_at",
+    "ended_at",
+    "cancel_requested",
+    "log_ref"
+  ]
+}

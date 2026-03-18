@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/toolchain/timing-summary.schema.json",
+  "title": "TimingSummary",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "report_path": { "type": "string" },
+    "wns": { "type": ["number", "null"] },
+    "tns": { "type": ["number", "null"] },
+    "setup_violations": { "type": ["integer", "null"], "minimum": 0 }
+  },
+  "required": ["report_path", "wns", "tns", "setup_violations"]
+}

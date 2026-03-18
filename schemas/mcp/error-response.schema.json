@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/mcp/error-response.schema.json",
+  "title": "McpErrorResponse",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "type": "string",
+      "const": "error"
+    },
+    "error": {
+      "$ref": "../orchestration/error-envelope.schema.json"
+    }
+  },
+  "required": [
+    "status",
+    "error"
+  ]
+}

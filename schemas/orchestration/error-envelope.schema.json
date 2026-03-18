@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/orchestration/error-envelope.schema.json",
+  "title": "ErrorEnvelope",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "type": "string",
+      "minLength": 1
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "validation_error",
+        "binding_error",
+        "environment_error",
+        "session_error",
+        "execution_error",
+        "report_error",
+        "visibility_error"
+      ]
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "retryable": {
+      "type": "boolean"
+    },
+    "failed_stage": {
+      "type": "string",
+      "enum": [
+        "validation",
+        "binding_resolution",
+        "session_prepare",
+        "project_prepare",
+        "tool_execution",
+        "report_collect",
+        "visibility_sync",
+        "result_finalize"
+      ]
+    },
+    "task_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "raw_log_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "code",
+    "category",
+    "message",
+    "detail",
+    "retryable",
+    "failed_stage",
+    "task_id",
+    "raw_log_ref"
+  ]
+}

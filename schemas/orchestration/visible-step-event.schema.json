@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/orchestration/visible-step-event.schema.json",
+  "title": "VisibleStepEvent",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "visible_step": {
+      "type": "string",
+      "enum": [
+        "project_opened",
+        "sources_updated",
+        "constraints_updated",
+        "synthesis_completed",
+        "implementation_completed",
+        "timing_report_opened",
+        "block_design_opened",
+        "simulation_result_opened"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "requested",
+        "running",
+        "succeeded",
+        "failed"
+      ]
+    },
+    "degraded": {
+      "type": "boolean"
+    },
+    "target_context": {
+      "type": "string",
+      "minLength": 1
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "error-envelope.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "timestamp",
+    "task_id",
+    "visible_step",
+    "status",
+    "degraded",
+    "target_context",
+    "error"
+  ]
+}

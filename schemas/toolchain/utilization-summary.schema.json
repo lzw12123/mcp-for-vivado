@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/toolchain/utilization-summary.schema.json",
+  "title": "UtilizationSummary",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "report_path": { "type": "string" },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z0-9_]+$": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "used": { "type": ["integer", "null"], "minimum": 0 },
+            "available": { "type": ["integer", "null"], "minimum": 0 },
+            "utilization_pct": { "type": ["number", "null"], "minimum": 0 }
+          },
+          "required": ["used", "available", "utilization_pct"]
+        }
+      }
+    }
+  },
+  "required": ["report_path", "resources"]
+}

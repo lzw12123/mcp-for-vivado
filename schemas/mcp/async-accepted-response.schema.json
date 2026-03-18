@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/mcp/async-accepted-response.schema.json",
+  "title": "McpAsyncAcceptedResponse",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "type": "string",
+      "const": "accepted"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task": {
+      "$ref": "../orchestration/task.schema.json"
+    }
+  },
+  "required": [
+    "status",
+    "task_id",
+    "task"
+  ]
+}

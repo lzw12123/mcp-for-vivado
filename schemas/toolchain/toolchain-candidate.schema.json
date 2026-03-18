@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/toolchain/toolchain-candidate.schema.json",
+  "title": "DetectedToolchain",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "toolchain_id": {
+      "type": "string"
+    },
+    "tool_name": {
+      "const": "Vivado"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d{4}\\.\\d+$"
+    },
+    "install_path": {
+      "type": "string"
+    },
+    "executable_path": {
+      "type": "string"
+    },
+    "platform": {
+      "enum": ["windows", "ubuntu"]
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "toolchain_id",
+    "tool_name",
+    "version",
+    "install_path",
+    "executable_path",
+    "platform",
+    "capabilities"
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/orchestration/log-entry.schema.json",
+  "title": "LogEntry",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "validation",
+        "binding_resolution",
+        "session_prepare",
+        "project_prepare",
+        "tool_execution",
+        "report_collect",
+        "visibility_sync",
+        "result_finalize"
+      ]
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "debug",
+        "info",
+        "warning",
+        "error"
+      ]
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "stdout",
+        "stderr",
+        "system",
+        "orchestrator",
+        "vivado",
+        "session_manager",
+        "report_extractor"
+      ]
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "timestamp",
+    "task_id",
+    "stage",
+    "level",
+    "source",
+    "message"
+  ]
+}

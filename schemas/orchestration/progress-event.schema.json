@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/orchestration/progress-event.schema.json",
+  "title": "ProgressEvent",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "waiting_for_input",
+        "cancel_requested",
+        "succeeded",
+        "partial_success",
+        "failed",
+        "canceled"
+      ]
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "validation",
+        "binding_resolution",
+        "session_prepare",
+        "project_prepare",
+        "tool_execution",
+        "report_collect",
+        "visibility_sync",
+        "result_finalize"
+      ]
+    },
+    "progress_hint": {
+      "type": "string",
+      "minLength": 1
+    },
+    "visible_step": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "project_opened",
+        "sources_updated",
+        "constraints_updated",
+        "synthesis_completed",
+        "implementation_completed",
+        "timing_report_opened",
+        "block_design_opened",
+        "simulation_result_opened",
+        null
+      ]
+    }
+  },
+  "required": [
+    "timestamp",
+    "task_id",
+    "state",
+    "stage",
+    "progress_hint",
+    "visible_step"
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/toolchain/adapter-operation-result.schema.json",
+  "title": "AdapterOperationResult",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "success": { "type": "boolean" },
+    "summary": { "type": "string" },
+    "project_path": { "type": ["string", "null"] },
+    "execution_mode": { "enum": ["launch_gui", "session_script"] },
+    "prepared_action": {
+      "type": ["object", "null"]
+    },
+    "reports": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "metrics": {
+      "type": "object"
+    },
+    "data": {
+      "type": "object"
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "error": {
+      "anyOf": [
+        { "$ref": "../orchestration/error-envelope.schema.json" },
+        { "type": "null" }
+      ]
+    },
+    "execution": {
+      "type": ["object", "null"]
+    }
+  },
+  "required": [
+    "success",
+    "summary",
+    "project_path",
+    "execution_mode",
+    "prepared_action",
+    "reports",
+    "artifacts",
+    "metrics",
+    "data",
+    "warnings",
+    "error",
+    "execution"
+  ]
+}

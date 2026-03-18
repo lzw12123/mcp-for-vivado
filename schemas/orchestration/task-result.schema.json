@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/orchestration/task-result.schema.json",
+  "title": "TaskResult",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_type": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "succeeded",
+        "partial_success",
+        "failed",
+        "canceled"
+      ]
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "validation",
+        "binding_resolution",
+        "session_prepare",
+        "project_prepare",
+        "tool_execution",
+        "report_collect",
+        "visibility_sync",
+        "result_finalize"
+      ]
+    },
+    "visible_step_status": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "step": {
+          "type": "string",
+          "enum": [
+            "project_opened",
+            "sources_updated",
+            "constraints_updated",
+            "synthesis_completed",
+            "implementation_completed",
+            "timing_report_opened",
+            "block_design_opened",
+            "simulation_result_opened"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "requested",
+            "running",
+            "succeeded",
+            "failed"
+          ]
+        },
+        "degraded": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "step",
+        "status",
+        "degraded"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "outputs": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "error-envelope.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "log_ref": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "task_id",
+    "task_type",
+    "state",
+    "stage",
+    "visible_step_status",
+    "summary",
+    "outputs",
+    "metrics",
+    "warnings",
+    "error",
+    "log_ref"
+  ]
+}

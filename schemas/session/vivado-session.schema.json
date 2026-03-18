@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/session/vivado-session.schema.json",
+  "title": "VivadoSession",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "session_id": { "type": "string", "minLength": 1 },
+    "workspace_id": { "type": "string", "minLength": 1 },
+    "toolchain_id": { "type": "string", "minLength": 1 },
+    "tool_name": { "type": "string", "minLength": 1 },
+    "toolchain_version": { "type": "string", "minLength": 1 },
+    "install_path": { "type": "string", "minLength": 1 },
+    "executable_path": { "type": "string", "minLength": 1 },
+    "platform": { "type": "string", "enum": ["windows", "ubuntu"] },
+    "process_id": { "type": ["integer", "null"] },
+    "control_port": { "type": ["integer", "null"] },
+    "session_dir": { "type": ["string", "null"] },
+    "bootstrap_script_path": { "type": ["string", "null"] },
+    "metadata_path": { "type": ["string", "null"] },
+    "state": {
+      "type": "string",
+      "enum": ["starting", "ready", "busy", "degraded", "lost", "closing", "closed"]
+    },
+    "health": {
+      "type": "string",
+      "enum": ["healthy", "degraded", "lost"]
+    },
+    "started_at": { "type": "string", "format": "date-time" },
+    "last_active_at": { "type": "string", "format": "date-time" },
+    "project_path": { "type": ["string", "null"] },
+    "lease_owner_task_id": { "type": ["string", "null"] },
+    "last_visible_step": {
+      "type": ["string", "null"],
+      "enum": [
+        "project_opened",
+        "sources_updated",
+        "constraints_updated",
+        "synthesis_completed",
+        "implementation_completed",
+        "timing_report_opened",
+        "block_design_opened",
+        "simulation_result_opened",
+        null
+      ]
+    },
+    "last_target_context": { "type": ["string", "null"] },
+    "degradation_reason": { "type": ["string", "null"] }
+  },
+  "required": [
+    "session_id",
+    "workspace_id",
+    "toolchain_id",
+    "tool_name",
+    "toolchain_version",
+    "install_path",
+    "executable_path",
+    "platform",
+    "process_id",
+    "control_port",
+    "session_dir",
+    "bootstrap_script_path",
+    "metadata_path",
+    "state",
+    "health",
+    "started_at",
+    "last_active_at",
+    "project_path",
+    "lease_owner_task_id",
+    "last_visible_step",
+    "last_target_context",
+    "degradation_reason"
+  ]
+}

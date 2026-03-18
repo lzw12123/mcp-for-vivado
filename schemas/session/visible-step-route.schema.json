@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/session/visible-step-route.schema.json",
+  "title": "VisibleStepRoute",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "step": {
+      "type": "string",
+      "enum": [
+        "project_opened",
+        "sources_updated",
+        "constraints_updated",
+        "synthesis_completed",
+        "implementation_completed",
+        "timing_report_opened",
+        "block_design_opened",
+        "simulation_result_opened"
+      ]
+    },
+    "target_context": { "type": "string", "minLength": 1 },
+    "version_profile": {
+      "type": "string",
+      "enum": ["legacy_2018_3", "modern_2020_2_plus"]
+    },
+    "preferred_views": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "fallback_views": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "tcl_hints": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "implemented": { "type": "boolean" },
+    "notes": { "type": ["string", "null"] }
+  },
+  "required": [
+    "step",
+    "target_context",
+    "version_profile",
+    "preferred_views",
+    "fallback_views",
+    "tcl_hints",
+    "implemented",
+    "notes"
+  ]
+}

@@ -1,0 +1,239 @@
+# FPGA MCP 项目日志
+
+## 说明
+本文件用于记录项目推进过程中的关键决策、阶段性产出、角色验收结果和当前执行状态。
+
+维护规则：
+- 按日期追加
+- 优先记录重要决策、交付物、验收结论和当前阻塞
+- 避免记录纯过程噪音
+
+---
+
+## 2026-03-16
+
+### 需求与产品方向确认
+- 确认本线程作为产品经理线程使用。
+- 初始产品文档建立在 `docs/pm` 下。
+- 初始范围曾包含“桌面 GUI + MCP + 核心执行服务”的组合形态。
+
+### 产品方向变更
+- 用户明确要求：产品不需要自研 GUI，入口只需要 AI 调用 MCP。
+- 用户进一步明确：Vivado 相关工作必须打开 Vivado GUI 执行。
+- 最终产品方向收敛为：
+  - MCP-first
+  - 不做自研桌面 GUI
+  - Vivado 相关流程必须拉起 Vivado GUI
+  - AI 通过 MCP 驱动流程
+  - 在关键步骤必须让 Vivado GUI 切换到对应页面，形成可视过程感
+
+### 关键决策
+- 采用方案 A：
+  - 通过 Tcl / 脚本驱动 Vivado
+  - 不做广义 GUI 自动点击回放
+  - 但在关键步骤上必须显示对应 GUI 上下文
+
+### 当日产出
+- 建立并更新以下 PM 文档：
+  - `docs/pm/README.md`
+  - `docs/pm/AI_ROLE_SPLIT.md`
+
+---
+
+## 2026-03-17
+
+### PM 范围冻结
+- 完成 v1 范围拆解，明确 P0 / P1 / P2 分层。
+- 收敛 v1 核心目标为：
+  - 工具链发现与版本绑定
+  - MCP 任务与执行模型
+  - Vivado GUI 会话启动与绑定
+  - Vivado 基线工程流程
+  - 关键步骤 GUI 可视切换
+  - 结构化结果与错误输出
+
+### PM 正式交接文档产出
+- 已创建：
+  - `docs/pm/V1_SCOPE_AND_HANDOFF.md`
+  - `docs/pm/SYSTEM_ARCHITECT_HANDOFF_V1.md`
+  - `docs/pm/WORKFLOW_ORCHESTRATION_HANDOFF_V1.md`
+  - `docs/pm/TOOLCHAIN_ADAPTER_HANDOFF_V1.md`
+  - `docs/pm/VIVADO_GUI_SESSION_HANDOFF_V1.md`
+  - `docs/pm/ROLE_COMPLETION_REPORT_TEMPLATE.md`
+
+### 协作规则建立
+- 明确所有角色在声称任务完成时，必须按统一模板提交完成汇报。
+- 用户需要将各角色汇报复制回产品经理线程，由 PM 线程执行验收。
+
+### 架构与编排线程验收过程
+- 已收到系统架构师线程与流程与编排工程师线程的交付与回报。
+- 已对两者进行了至少一轮 PM 审阅。
+- 审阅重点包括：
+  - 接口同步 / 异步边界
+  - `requires_user_input` 契约一致性
+  - `resume_with_selection` 是否保留
+  - `remove_project_reference` 是否纳入正式 v1 接口
+  - `cancel_task` 的最终分类
+
+### 已确认收敛的关键契约
+- `requires_user_input`：
+  - 保留 `tool_name`
+  - 不再保留 `resume_token`
+  - v1 不支持 `resume_with_selection`
+- 首次版本选择的唯一恢复路径：
+  - 先 `set_toolchain_binding`
+  - 再由调用方重放原请求
+- v1 接口边界：
+  - `close_project`：`sync`
+  - `cancel_task`：`sync`
+  - `remove_project_reference`：`async`
+  - `open_block_design`：P1 预留
+  - `run_simulation`：P1 预留
+
+### 验收结果
+- 系统架构师线程：已通过
+- 流程与编排工程师线程：已通过
+
+### 当前可启动角色
+- 工具链适配工程师
+- Vivado GUI 会话工程师
+- MCP 接口实现角色
+
+### 当前建议启动顺序
+1. 工具链适配工程师
+2. Vivado GUI 会话工程师
+3. MCP 接口实现角色
+
+### 当前权威输入文档
+- 产品与 PM：
+  - `docs/pm/README.md`
+  - `docs/pm/V1_SCOPE_AND_HANDOFF.md`
+- 架构：
+  - `docs/architecture/FPGA_MCP_V1_ARCHITECTURE.md`
+- 编排：
+  - `docs/orchestration/V1_ORCHESTRATION_SPEC.md`
+- 角色交接：
+  - `docs/pm/TOOLCHAIN_ADAPTER_HANDOFF_V1.md`
+  - `docs/pm/VIVADO_GUI_SESSION_HANDOFF_V1.md`
+
+### 当前状态总结
+- 产品方向已冻结。
+- v1 范围已冻结。
+- 架构与编排契约已通过 PM 验收。
+- 已具备继续推进实现线程的条件。
+
+---
+
+## 2026-03-18
+
+### 工具链适配工程师线程验收
+- 已收到工具链适配工程师完成汇报。
+- 已核对以下交付：
+  - `src/fpga_mcp/toolchain/*`
+  - `schemas/toolchain/*`
+  - `docs/toolchain/VIVADO_TOOLCHAIN_ADAPTER_V1.md`
+  - `docs/pm/TOOLCHAIN_ADAPTER_COMPLETION_REPORT_V1.md`
+
+### 实测结果
+- 已实际执行测试：
+  - `python -m unittest discover -s tests -v`
+- 结果：
+  - 11 个测试全部通过
+
+### PM 验收结论
+- 工具链适配工程师：已通过
+
+### 本轮确认的实现范围
+- 已完成：
+  - 工具链发现
+  - GUI 模式启动命令构造
+  - 工程生命周期适配
+  - 源文件与约束管理适配
+  - 综合 / 实现 / bitstream 适配
+  - timing / utilization 报告提取
+  - 原生错误到标准错误分类映射
+  - toolchain 层 schema 与测试
+
+- 尚未闭环但属于合理下游依赖：
+  - 已存在 GUI 会话内的真实脚本注入执行，仍依赖 GUI 会话线程提供运行时承接
+  - orchestrator 尚未全量接入新的 toolchain adapter
+  - `visibility_error` 仍由 GUI 会话层负责
+
+### 当前角色通过状态
+- 系统架构师：已通过
+- 流程与编排工程师：已通过
+- 工具链适配工程师：已通过
+
+### 当前待验收角色
+- Vivado GUI 会话工程师
+
+### 当前建议
+1. 等待 Vivado GUI 会话工程师交付并提交统一汇报
+2. GUI 会话线程通过后，再决定是否开启 MCP 接口实现角色的正式落地
+
+### Vivado GUI 会话工程师线程验收
+- 已收到 Vivado GUI 会话工程师完成汇报。
+- 已核对以下交付：
+  - `src/fpga_mcp/session/manager.py`
+  - `src/fpga_mcp/session/models.py`
+  - `src/fpga_mcp/session/visible_steps.py`
+  - `src/fpga_mcp/orchestration/orchestrator.py`
+  - `schemas/session/*`
+  - `docs/session/VIVADO_GUI_SESSION_V1.md`
+  - `docs/pm/VIVADO_GUI_SESSION_COMPLETION_REPORT_V1.md`
+
+### 实测结果
+- 已实际执行测试：
+  - `python -m unittest discover -s tests -v`
+- 结果：
+  - 17 个测试全部通过
+
+### 首轮 PM 验收结论
+- Vivado GUI 会话工程师：未通过，需要补齐真实 GUI 导航链路
+
+### 首轮未通过原因
+- 已完成会话模型、状态机、复用、降级语义和 mandatory visible step 映射。
+- 但当时默认 driver 仍为 `MappingOnlyVivadoGuiDriver`，只返回映射成功，不直接驱动真实 Vivado GUI 导航。
+
+### 补正后复核
+- 已收到补充交付：
+  - `src/fpga_mcp/session/bootstrap.py`
+  - `src/fpga_mcp/session/manager.py`
+  - `src/fpga_mcp/orchestration/orchestrator.py`
+  - `docs/session/VIVADO_GUI_SESSION_V1.md`
+  - `docs/pm/VIVADO_GUI_SESSION_COMPLETION_REPORT_V1.md`
+- 已再次实际执行测试：
+  - `python -m unittest discover -s tests -v`
+- 结果：
+  - 18 个测试全部通过
+
+### 最终 PM 验收结论
+- Vivado GUI 会话工程师：已通过
+
+### 本轮确认的实现范围
+- 已完成：
+  - 默认真实 GUI 导航链路：`SubprocessVivadoGuiLauncher + TclSocketVivadoGuiDriver`
+  - GUI 启动时注入 bootstrap Tcl
+  - GUI 进程内本地 socket 控制通道
+  - `PING` / `EVAL <base64 Tcl>` 控制协议
+  - v1 mandatory visible step 的真实 GUI 导航
+  - `visibility_error` / `partial_success` / `degraded` / `lost` 语义保持不变
+
+- 仍属后续范围：
+  - `block_design_opened`
+  - `simulation_result_opened`
+  - 外部手工启动 Vivado 进程的附着复用
+
+### 当前角色通过状态
+- 系统架构师：已通过
+- 流程与编排工程师：已通过
+- 工具链适配工程师：已通过
+- Vivado GUI 会话工程师：已通过
+
+### 当前建议
+1. 现在可以正式开启 MCP 接口实现角色
+2. MCP 接口层启动前，应先读取：
+   - `docs/architecture/FPGA_MCP_V1_ARCHITECTURE.md`
+   - `docs/orchestration/V1_ORCHESTRATION_SPEC.md`
+   - `docs/toolchain/VIVADO_TOOLCHAIN_ADAPTER_V1.md`
+   - `docs/session/VIVADO_GUI_SESSION_V1.md`

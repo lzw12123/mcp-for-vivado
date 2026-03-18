@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/orchestration/requires-user-input.schema.json",
+  "title": "RequiresUserInput",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "type": "string",
+      "const": "requires_user_input"
+    },
+    "input_type": {
+      "type": "string",
+      "const": "toolchain_selection"
+    },
+    "workspace_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "candidate_toolchains": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "toolchain_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tool_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "install_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "toolchain_id",
+          "tool_name",
+          "version",
+          "install_path",
+          "capabilities"
+        ]
+      }
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "status",
+    "input_type",
+    "workspace_id",
+    "candidate_toolchains",
+    "message"
+  ]
+}
