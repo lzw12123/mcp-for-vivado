@@ -42,6 +42,7 @@
 | `run_synthesis` | async | `Orchestrator.run_synthesis` | 在 GUI 会话内执行综合并同步 `synthesis_completed` |
 | `run_implementation` | async | `Orchestrator.run_implementation` | 在 GUI 会话内执行实现并同步 `implementation_completed` |
 | `read_timing_summary` | async | `Orchestrator.read_timing_summary` | 读取时序摘要并同步 `timing_report_opened` |
+| `read_utilization_summary` | async | `Orchestrator.read_utilization_summary` | 读取资源摘要并返回结构化 `utilization_summary` |
 | `get_task` | sync | `Orchestrator.get_task` + `task_manager.get_result` | 返回 task 快照及最终结果 |
 | `list_tasks` | sync | `Orchestrator.list_tasks` | 按 workspace 可选过滤任务列表 |
 | `cancel_task` | sync | `Orchestrator.cancel_task` | 同步请求取消现有任务 |
@@ -68,6 +69,7 @@
 - `run_synthesis`
 - `run_implementation`
 - `read_timing_summary`
+- `read_utilization_summary`
 
 冻结要求已满足：
 

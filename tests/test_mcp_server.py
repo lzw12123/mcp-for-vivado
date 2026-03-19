@@ -134,13 +134,21 @@ class McpServerTests(unittest.TestCase):
         )
         return FpgaMcpServer(orchestrator)
 
-    def test_method_registry_exposes_only_v1_methods(self) -> None:
+    def test_list_methods_matches_documented_v1_methods(self) -> None:
         server = self.make_server()
         methods = {item["name"]: item["mode"] for item in server.list_methods()}
-        self.assertIn("discover_toolchains", methods)
-        self.assertIn("remove_project_reference", methods)
+        documented_methods: set[str] = set()
+        methods_doc = Path(__file__).resolve().parents[1] / "docs" / "mcp" / "V1_MCP_METHODS.md"
+        for line in methods_doc.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped.startswith("| `"):
+                continue
+            documented_methods.add(stripped.split("`")[1])
+
+        self.assertEqual(set(methods), documented_methods)
         self.assertEqual(methods["close_project"], "sync")
         self.assertEqual(methods["cancel_task"], "sync")
+        self.assertEqual(methods["remove_project_reference"], "async")
         self.assertNotIn("open_block_design", methods)
         self.assertNotIn("run_simulation", methods)
 
@@ -175,6 +183,41 @@ class McpServerTests(unittest.TestCase):
         self.assertEqual(remove_response["status"], "accepted")
         self.assertEqual(remove_response["task"]["task_type"], "remove_project_reference")
 
+    def test_report_queries_are_available_via_mcp(self) -> None:
+        server = self.make_server()
+        server.invoke("set_toolchain_binding", {"workspace_id": "ws_demo", "toolchain_id": "vivado_2025_2"})
+        server.invoke("open_project", {"workspace_id": "ws_demo", "project_path": str(self.project_path)})
+        server.invoke("run_implementation", {"workspace_id": "ws_demo"})
+
+        timing = server.invoke("read_timing_summary", {"workspace_id": "ws_demo"})
+        utilization = server.invoke("read_utilization_summary", {"workspace_id": "ws_demo"})
+
+        self.assertEqual(timing["status"], "accepted")
+        self.assertEqual(utilization["status"], "accepted")
+        self.assertEqual(utilization["task"]["task_type"], "read_utilization_summary")
+        self.assertIsNone(utilization["task"]["visible_step"])
+
+        task = server.invoke("get_task", {"task_id": utilization["task_id"]})
+        self.assertEqual(task["status"], "ok")
+        self.assertIn("resources", task["result"]["result"]["outputs"]["data"])
+
+    def test_close_project_clears_session_project_context(self) -> None:
+        server = self.make_server()
+        server.invoke("set_toolchain_binding", {"workspace_id": "ws_demo", "toolchain_id": "vivado_2025_2"})
+
+        open_response = server.invoke(
+            "open_project",
+            {"workspace_id": "ws_demo", "project_path": str(self.project_path)},
+        )
+        self.assertEqual(open_response["status"], "accepted")
+
+        close_response = server.invoke("close_project", {"workspace_id": "ws_demo"})
+        snapshot = server.invoke("get_session_snapshot", {"workspace_id": "ws_demo"})
+
+        self.assertEqual(close_response["status"], "ok")
+        self.assertEqual(snapshot["status"], "ok")
+        self.assertIsNone(snapshot["result"]["session"]["project_path"])
+
     def test_task_queries_and_cancel_are_available_via_mcp(self) -> None:
         server = self.make_server()
         server.invoke("set_toolchain_binding", {"workspace_id": "ws_demo", "toolchain_id": "vivado_2025_2"})
@@ -208,6 +251,57 @@ class McpServerTests(unittest.TestCase):
         task = server.invoke("get_task", {"task_id": task_id})
         self.assertEqual(task["result"]["result"]["error"]["code"], "VIVADO_LICENSE_UNAVAILABLE")
         self.assertEqual(task["result"]["result"]["error"]["category"], "environment_error")
+
+    def test_method_not_found_returns_structured_error(self) -> None:
+        server = self.make_server()
+        response = server.invoke("open_block_design", {})
+        self.assertEqual(response["status"], "error")
+        self.assertEqual(response["error"]["code"], "METHOD_NOT_FOUND")
+        self.assertEqual(response["error"]["category"], "validation_error")
+
+    def test_stage_g_smoke_mcp_shells_and_errors(self) -> None:
+        server = self.make_server()
+
+        methods = {item["name"] for item in server.list_methods()}
+        documented_methods: set[str] = set()
+        methods_doc = Path(__file__).resolve().parents[1] / "docs" / "mcp" / "V1_MCP_METHODS.md"
+        for line in methods_doc.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith("| `"):
+                documented_methods.add(stripped.split("`")[1])
+        self.assertEqual(methods, documented_methods)
+
+        sync_response = server.invoke("discover_toolchains", {})
+        self.assertEqual(sync_response["status"], "ok")
+        self.assertIn("toolchains", sync_response["result"])
+
+        requires_binding = server.invoke(
+            "open_project",
+            {"workspace_id": "ws_smoke", "project_path": str(self.project_path)},
+        )
+        self.assertEqual(requires_binding["status"], "requires_user_input")
+        selected_toolchain_id = requires_binding["candidate_toolchains"][0]["toolchain_id"]
+
+        binding = server.invoke(
+            "set_toolchain_binding",
+            {"workspace_id": "ws_smoke", "toolchain_id": selected_toolchain_id},
+        )
+        self.assertEqual(binding["status"], "ok")
+
+        accepted = server.invoke(
+            "open_project",
+            {"workspace_id": "ws_smoke", "project_path": str(self.project_path)},
+        )
+        self.assertEqual(accepted["status"], "accepted")
+        self.assertEqual(accepted["task"]["state"], "succeeded")
+
+        missing_method = server.invoke("open_block_design", {})
+        self.assertEqual(missing_method["status"], "error")
+        self.assertEqual(missing_method["error"]["code"], "METHOD_NOT_FOUND")
+
+        invalid_params = server.invoke("add_sources", {"workspace_id": "ws_smoke", "paths": [""]})
+        self.assertEqual(invalid_params["status"], "error")
+        self.assertEqual(invalid_params["error"]["category"], "validation_error")
 
 
 if __name__ == "__main__":

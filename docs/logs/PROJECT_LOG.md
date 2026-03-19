@@ -237,3 +237,404 @@
    - `docs/orchestration/V1_ORCHESTRATION_SPEC.md`
    - `docs/toolchain/VIVADO_TOOLCHAIN_ADAPTER_V1.md`
    - `docs/session/VIVADO_GUI_SESSION_V1.md`
+
+### MCP 接口实现角色线程验收
+- 已收到 MCP 接口实现角色完成汇报。
+- 已核对以下交付：
+  - `src/fpga_mcp/mcp/server.py`
+  - `src/fpga_mcp/orchestration/orchestrator.py`
+  - `src/fpga_mcp/session/runner.py`
+  - `schemas/mcp/*`
+  - `schemas/orchestration/requires-user-input.schema.json`
+  - `docs/mcp/V1_MCP_METHODS.md`
+  - `docs/pm/MCP_INTERFACE_COMPLETION_REPORT_V1.md`
+
+### 实测结果
+- 已实际执行验证：
+  - `python -m unittest discover -s tests -p "test_*.py"`
+  - `python -m compileall src`
+- 结果：
+  - 23 个测试全部通过
+  - `compileall` 通过
+
+### 首轮 PM 验收结论
+- MCP 接口实现角色：未通过，需要补一次
+
+### 首轮未通过原因
+- `close_project` 后，`workspace.active_project_path` 已清空，但会话快照中的 `session.project_path` 仍保留旧工程路径。
+
+### 补正后复核
+- 已收到补充交付：
+  - `src/fpga_mcp/orchestration/orchestrator.py`
+  - `tests/test_mcp_server.py`
+  - `docs/pm/MCP_INTERFACE_SUPPLEMENT_REPORT_V1.md`
+- 已再次实际执行验证：
+  - `python -m unittest discover -s tests -p "test_*.py"`
+  - `python -m compileall src`
+- 结果：
+  - 24 个测试全部通过
+  - `compileall` 通过
+
+### 最终 PM 验收结论
+- MCP 接口实现角色：已通过
+
+### 本轮确认的实现范围
+- 已完成：
+  - MCP v1 方法注册
+  - sync / async 返回壳
+  - orchestration 与 toolchain / session 接线
+  - `requires_user_input` 恢复路径落地
+  - `close_project` 后 session 项目上下文清理
+  - MCP 层测试与编译验证
+
+### 当前角色通过状态
+- 系统架构师：已通过
+- 流程与编排工程师：已通过
+- 工具链适配工程师：已通过
+- Vivado GUI 会话工程师：已通过
+- MCP 接口实现角色：已通过
+
+### 当前建议
+1. v1 关键角色交付已全部通过 PM 验收
+2. 下一步可转入：
+   - 集成联调
+   - 发布前 smoke 测试
+   - v1 使用文档 / 快速上手整理
+
+### PM 产出补充
+- 已新增联调与验收计划文档：
+  - `docs/pm/V1_INTEGRATION_AND_ACCEPTANCE_PLAN.md`
+- 已更新 PM 文档索引：
+  - `docs/pm/README.md`
+
+## 2026-03-19
+
+### 联调启动
+- PM 已新增联调用模板：
+  - `docs/pm/V1_INTEGRATION_EXECUTION_LOG.md`
+  - `docs/pm/V1_DEFECT_LIST.md`
+  - `docs/pm/V1_ACCEPTANCE_SUMMARY.md`
+  - `docs/pm/V1_INTEGRATION_TASK_ASSIGNMENTS.md`
+
+### 阶段 A：静态验收
+- 已实际执行：
+  - `python -m unittest discover -s tests -p "test_*.py"`
+  - `python -m compileall src`
+- 结果：
+  - 24 个测试全部通过
+  - `compileall` 通过
+- 结论：
+  - 阶段 A 通过
+
+### 当前状态
+- 联调已正式启动
+- 当前待推进阶段：
+  - 阶段 B：方法级联调
+  - 阶段 C：绑定与恢复联调
+  - 阶段 D：主流程联调
+  - 阶段 E：GUI 可视联调
+
+### 阶段 B：方法级联调验收
+- 已收到 MCP 接口实现角色的阶段 B 汇报。
+- 已核对以下内容：
+  - `docs/pm/V1_INTEGRATION_EXECUTION_LOG.md`
+  - `docs/pm/V1_DEFECT_LIST.md`
+  - `docs/pm/MCP_STAGE_B_INTEGRATION_REPORT.md`
+  - `tests/test_mcp_server.py`
+- 已实际执行：
+  - `python -m unittest discover -s tests -p "test_*.py"`
+- 结果：
+  - 25 个测试全部通过
+  - 阶段 B 文档与测试证据一致
+- PM 结论：
+  - 阶段 B 通过
+
+### 当前建议
+1. 进入阶段 C：绑定与恢复联调
+2. 同时准备阶段 D：主流程联调
+
+### 阶段 C：绑定与恢复联调复核
+- 已收到流程与编排工程师的阶段 C 汇报。
+- 已实际执行：
+  - `python -m unittest tests.test_orchestration -v`
+  - `rg -n "resume_token|resume_with_selection|requires_user_input|RequiresUserInput" src tests schemas docs/orchestration docs/pm`
+- 结果：
+  - 阶段 C 定向测试通过
+  - 但发现运行时代码引入了 `RequiresUserInput.resume_token`
+- PM 结论：
+  - 阶段 C 暂未通过，需要回修
+
+### 未通过原因
+- v1 已冻结协议明确规定：
+  - 唯一恢复路径是 `set_toolchain_binding` 后由调用方重放原请求
+  - 不支持 `resume_with_selection`
+  - 不支持服务端冻结执行栈恢复
+- 当前却在运行时代码中新增了 `resume_token`：
+  - `src/fpga_mcp/orchestration/models.py`
+  - `tests/test_orchestration.py`
+- 该字段未同步进入当前 schema，也未经过 PM/架构变更审批，造成代码与已冻结协议漂移。
+
+### 当前待修正事项
+1. 回退 `RequiresUserInput.resume_token`
+2. 回退对应测试与阶段 C 联调记录中的 `resume_token` 预期
+3. 保持当前唯一恢复路径不变：
+   - `set_toolchain_binding`
+   - 重放原请求
+
+### 阶段 C：回修后复核
+- 已再次实际执行：
+  - `$env:PYTHONPATH='src'; python -m unittest tests.test_orchestration -v`
+  - `rg -n "resume_token|resume_with_selection" src\fpga_mcp tests\test_orchestration.py docs\pm\V1_INTEGRATION_EXECUTION_LOG.md`
+- 结果：
+  - 10 项阶段 C 定向测试全部通过
+  - 运行时代码、测试和阶段 C 联调记录中已不存在 `resume_token`
+  - 运行时代码仍不存在 `resume_with_selection`
+- PM 结论：
+  - 阶段 C 通过
+
+### 当前建议
+1. 进入阶段 D：主流程联调
+2. 同步准备阶段 E：GUI 可视联调
+
+### 阶段 D：主流程联调验收
+- 已收到工具链适配侧阶段 D 汇报。
+- 已实际执行：
+  - `python -m unittest tests.test_orchestration tests.test_mcp_server -v`
+  - `python -m unittest discover -s tests -p "test_*.py" -v`
+- 结果：
+  - 子集验证 19 项通过
+  - 全量回归 31 项通过
+- 已核对以下内容：
+  - `src/fpga_mcp/mcp/server.py`
+  - `src/fpga_mcp/orchestration/orchestrator.py`
+  - `tests/test_orchestration.py`
+  - `tests/test_mcp_server.py`
+  - `docs/mcp/V1_MCP_METHODS.md`
+  - `docs/pm/V1_INTEGRATION_EXECUTION_LOG.md`
+  - `docs/pm/V1_DEFECT_LIST.md`
+  - `docs/pm/STAGE_D_MAIN_FLOW_INTEGRATION_COMPLETION_REPORT.md`
+
+### PM 结论
+- 阶段 D 通过
+
+### 本轮确认
+- 主流程链路已验证通过：
+  - `discover_toolchains`
+  - `set_toolchain_binding`
+  - `open_project`
+  - `add_sources`
+  - `add_constraints`
+  - `run_synthesis`
+  - `run_implementation`
+  - `read_timing_summary`
+  - `read_utilization_summary`
+  - `close_project`
+- `V1-DEFECT-001` 已关闭：
+  - `read_utilization_summary` 已贯通到 orchestration / MCP
+- `artifact_paths=[]` 已在联调记录中明确登记，不构成当前阶段阻塞
+
+### 当前建议
+1. 进入阶段 E：GUI 可视联调
+2. 阶段 E 完成后，再汇总阶段 F 与阶段 G
+
+### 阶段 E：GUI 可视联调验收
+- 已收到 Vivado GUI 会话工程师的阶段 E 汇报。
+- 已实际执行：
+  - `python -m unittest discover -s tests -v`
+- 已核对以下内容：
+  - `docs/pm/V1_INTEGRATION_EXECUTION_LOG.md`
+  - `docs/pm/V1_DEFECT_LIST.md`
+  - `docs/pm/STAGE_E_GUI_VISIBILITY_INTEGRATION_REPORT.md`
+  - `.tmp_phase_e_gui_validation/3f2408d2/phase_e_results.json`
+- 结果：
+  - 全量回归 37 项通过
+  - 6 个 mandatory visible step 在真实 Vivado 2025.2 GUI 中全部成功
+  - `visibility_error` / `partial_success` / `degraded` / `lost` / `close_project` 快照清理均已验证
+
+### PM 结论
+- 阶段 E 通过
+
+### 缺陷结论
+- 已关闭：
+  - `V1-DEFECT-002`
+  - `V1-DEFECT-003`
+  - `V1-DEFECT-004`
+- 非阻塞遗留：
+  - `V1-DEFECT-005` 保持 open
+  - 严重级别：`P2`
+  - 当前不阻塞阶段 E 通过，但应在后续由工具链适配工程师修复真实 timing parser
+
+### 当前建议
+1. 启动阶段 F：异常路径与缺陷收口
+2. 启动阶段 G：发布前 smoke
+3. 将 `V1-DEFECT-005` 分派给工具链适配工程师
+
+### `V1-DEFECT-005` 回修验收
+- 已收到工具链适配工程师的缺陷修复汇报。
+- 已实际执行：
+  - `python -m unittest tests.test_toolchain_adapter -v`
+  - `python -m unittest discover -s tests -p "test_*.py" -v`
+- 已核对以下内容：
+  - `src/fpga_mcp/toolchain/report_parser.py`
+  - `tests/test_toolchain_adapter.py`
+  - `docs/pm/V1_DEFECT_LIST.md`
+  - `docs/pm/V1_INTEGRATION_EXECUTION_LOG.md`
+  - `.tmp_phase_e_gui_validation/3f2408d2/demo_project/reports/timing_summary.rpt`
+- 结果：
+  - toolchain 相关测试 10 项通过
+  - 全量回归 38 项通过
+  - 真实 Vivado 2025.2 报表已可正确提取：
+    - `wns=8.171`
+    - `tns=0.0`
+    - `setup_violations=0`
+
+### PM 结论
+- `V1-DEFECT-005` 已关闭
+- 当前已知缺陷清单中无 open 的 P0 / P1 / P2 阻塞项
+
+### 当前建议
+1. 可以正式进入阶段 G：发布前 smoke
+2. smoke 完成后即可整理 `V1_ACCEPTANCE_SUMMARY.md`
+
+### 阶段 F：异常路径与缺陷收口联调验收
+- 已收到流程与编排工程师的阶段 F 汇报。
+- 已实际执行：
+  - `$env:PYTHONPATH='src'; python -m unittest tests.test_orchestration -v`
+- 结果：
+  - 阶段 F 定向测试 15 项全部通过
+  - 已覆盖：
+    - `requires_user_input`
+    - `validation_error`
+    - `binding_error`
+    - `succeeded`
+    - `failed`
+    - `partial_success`
+    - `canceled`
+  - `close_project` 无 active project 时幂等成功
+  - `cancel_task` 仅作用于既有任务，不创建新任务
+- 缺陷复核：
+  - 当前缺陷清单中未发现编排层未关闭项
+  - 本轮无新增缺陷
+
+### PM 结论
+- 阶段 F 通过
+
+### 当前建议
+1. 进入阶段 G：发布前 smoke
+2. smoke 完成后开始整理 `V1_ACCEPTANCE_SUMMARY.md`
+### 2026-03-19 阶段 G：发布前 smoke（MCP 接口与返回壳）
+- 已收到 MCP 接口实现角色的阶段 G 汇报。
+- 已实际执行：
+  - `python -m unittest tests.test_mcp_server -k smoke -v`
+  - `python -m unittest discover -s tests -v`
+  - `python -m compileall src`
+- 已核对：
+  - `docs/pm/V1_INTEGRATION_EXECUTION_LOG.md`
+  - `docs/pm/V1_DEFECT_LIST.md`
+  - `docs/pm/MCP_STAGE_G_SMOKE_REPORT.md`
+  - `tests/test_mcp_server.py`
+- 结果：
+  - MCP smoke 定向用例 1 项通过
+  - 全量回归 43 项通过
+  - `compileall` 通过
+  - `list_methods()` 与 `docs/mcp/V1_MCP_METHODS.md` 一致
+  - sync / async 返回壳、`requires_user_input`、`METHOD_NOT_FOUND`、`validation_error` 抽查通过
+  - 未发现新增缺陷
+
+### PM 结论
+- 阶段 G 中的 MCP 接口与返回壳部分通过
+
+### 当前状态
+- 阶段 A：已通过
+- 阶段 B：已通过
+- 阶段 C：已通过
+- 阶段 D：已通过
+- 阶段 E：已通过
+- 阶段 F：已通过
+- 阶段 G（MCP 部分）：已通过
+
+### 下一步
+1. 等待工具链适配工程师提交阶段 G smoke 汇报
+2. 等待 Vivado GUI 会话工程师提交阶段 G smoke 汇报
+3. 三份阶段 G 汇报收齐后，整理 `docs/pm/V1_ACCEPTANCE_SUMMARY.md`
+
+### 2026-03-19 阶段 G：发布前 smoke（工具执行、报告解析与错误映射）
+- 已收到工具链适配工程师的阶段 G 汇报。
+- 已实际执行：
+  - `python -m unittest tests.test_toolchain_adapter -v`
+- 已核对：
+  - `docs/pm/V1_INTEGRATION_EXECUTION_LOG.md`
+  - `docs/pm/V1_DEFECT_LIST.md`
+  - `docs/pm/V1_STAGE_G_TOOLCHAIN_SMOKE_REPORT.md`
+  - `src/fpga_mcp/toolchain/report_parser.py`
+  - `.tmp_phase_e_gui_validation/3f2408d2/demo_project/reports/timing_summary.rpt`
+  - `.tmp_phase_e_gui_validation/3f2408d2/demo_project/reports/utilization_summary.rpt`
+- 结果：
+  - `read_timing_summary` 对真实阶段 E 报表无回退，仍可正确返回 `wns=8.171`、`tns=0.0`、`setup_violations=0`
+  - 工具失败映射抽查通过：`license checkout failed` 仍映射为 `VIVADO_LICENSE_UNAVAILABLE / environment_error`
+  - `report_paths` / `artifact_paths` 约定保持稳定
+  - 新发现非阻塞 `P2` 缺陷：`V1-DEFECT-006`
+    - 真实 `utilization_summary.rpt` 下 `read_utilization_summary` 返回成功，但部分数值解析错误
+
+### PM 结论
+- 阶段 G 中的工具执行、报告解析与错误映射部分通过
+- `V1-DEFECT-006` 作为非阻塞 `P2` 遗留项保留在缺陷清单中
+
+### 当前状态
+- 阶段 A：已通过
+- 阶段 B：已通过
+- 阶段 C：已通过
+- 阶段 D：已通过
+- 阶段 E：已通过
+- 阶段 F：已通过
+- 阶段 G（MCP 部分）：已通过
+- 阶段 G（工具链部分）：已通过，带 1 个非阻塞 `P2` 遗留项
+
+### 下一步
+1. 等待 Vivado GUI 会话工程师提交阶段 G smoke 汇报
+2. 阶段 G 三份汇报收齐后，整理 `docs/pm/V1_ACCEPTANCE_SUMMARY.md`
+3. 将 `V1-DEFECT-006` 记录为发布后优先修复项
+
+### 2026-03-19 阶段 G：发布前 smoke（GUI 可视与会话）
+- 已收到 Vivado GUI 会话工程师的阶段 G 汇报。
+- 已实际执行：
+  - `python -m unittest tests.test_vivado_bootstrap tests.test_vivado_session_manager -v`
+- 已核对：
+  - `docs/pm/STAGE_G_GUI_SMOKE_REPORT.md`
+  - `.tmp_phase_e_gui_validation/40bc65fe/stage_g_gui_smoke_results.json`
+  - `docs/pm/V1_INTEGRATION_EXECUTION_LOG.md`
+  - `docs/pm/V1_DEFECT_LIST.md`
+- 结果：
+  - 定向 GUI / session 回归 9 项通过
+  - 3 个 smoke visible step 通过：
+    - `project_opened`
+    - `implementation_completed`
+    - `timing_report_opened`
+  - GUI 启动、会话复用、`visibility_error -> partial_success`、`lost`、`close_project` 后 session 快照清理均已验证
+  - 本轮未新增 GUI / session 缺陷
+
+### PM 结论
+- 阶段 G 中的 GUI 可视与会话部分通过
+
+### 最终验收结论
+- 阶段 A：已通过
+- 阶段 B：已通过
+- 阶段 C：已通过
+- 阶段 D：已通过
+- 阶段 E：已通过
+- 阶段 F：已通过
+- 阶段 G：已通过
+- FPGA MCP v1 最终结论：有条件通过，可发布
+- 非阻塞遗留项：
+  - `V1-DEFECT-006`
+  - `OPT-001`
+
+### 2026-03-19 下一轮优化项登记
+- 已根据真实 GUI smoke 过程中的用户观察，登记下一轮体验优化项：
+  - `OPT-001`：Vivado GUI 工程页切换抖动优化
+- 记录文件：
+  - `docs/pm/NEXT_ROUND_OPTIMIZATION_BACKLOG.md`
+- 核心问题：
+  - 同一 session、同一工程、会话健康时，多个操作仍采用“`close_project -> open_project`”保守路径，导致 GUI 在选择工程界面和工程页面之间频繁切换。
+- 处理策略：
+  - 作为下一轮高优先级体验优化，不阻塞当前版本 smoke 收口与最终验收。

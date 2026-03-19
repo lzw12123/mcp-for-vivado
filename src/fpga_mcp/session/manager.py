@@ -177,7 +177,7 @@ class CallableVivadoGuiDriver:
 
 
 class TclSocketVivadoGuiDriver:
-    def __init__(self, *, timeout_sec: float = 10.0) -> None:
+    def __init__(self, *, timeout_sec: float = 60.0) -> None:
         self.timeout_sec = timeout_sec
 
     def ping(self, session: VivadoSession) -> GuiDriverResult:
@@ -342,6 +342,9 @@ class InMemoryVivadoSessionManager:
                 return
             if lease_owner_task_id is None or session.lease_owner_task_id == lease_owner_task_id:
                 session.lease_owner_task_id = None
+            if session.health is VivadoSessionHealth.DEGRADED:
+                session.state = VivadoSessionState.DEGRADED
+                return
             probe = self._probe_locked(session)
             if probe.state in {VivadoSessionState.READY, VivadoSessionState.DEGRADED}:
                 session.state = probe.state
@@ -593,18 +596,21 @@ proc fpga_mcp_try_commands {commands} {
     return [list 0 [join $errors " | "]]
 }
 """
+
+    def finish(value: str) -> str:
+        return f'set fpga_mcp_nav_result "{value}"\nset fpga_mcp_nav_result'
+
     if step is VisibleStep.PROJECT_OPENED:
         if not project_path:
             raise ValueError("project_opened requires a project_path")
         body = f"""
-open_project {_quote(project_path)}
 set fpga_mcp_result [fpga_mcp_try_commands [list \
     [list update_compile_order -fileset sources_1] \
     [list current_project]]]
 if {{![lindex $fpga_mcp_result 0]}} {{
     error "Failed to display project context: [lindex $fpga_mcp_result 1]"
 }}
-return "project_opened"
+{finish("project_opened")}
 """
         return helpers + body
 
@@ -625,7 +631,7 @@ set fpga_mcp_result [fpga_mcp_try_commands [list \
 if {{![lindex $fpga_mcp_result 0]}} {{
     error "Failed to display file context for {step.value}: [lindex $fpga_mcp_result 1]"
 }}
-return "{step.value}"
+{finish(step.value)}
 """
         return helpers + body
 
@@ -638,8 +644,7 @@ if {![lindex $fpga_mcp_result 0]} {
     error "Failed to display synthesized design context: [lindex $fpga_mcp_result 1]"
 }
 catch {open_synth_design}
-return "synthesis_completed"
-"""
+""" + finish("synthesis_completed") + "\n"
         return helpers + body
 
     if step is VisibleStep.IMPLEMENTATION_COMPLETED:
@@ -651,8 +656,7 @@ if {![lindex $fpga_mcp_result 0]} {
     error "Failed to display implemented design context: [lindex $fpga_mcp_result 1]"
 }
 catch {open_impl_design}
-return "implementation_completed"
-"""
+""" + finish("implementation_completed") + "\n"
         return helpers + body
 
     if step is VisibleStep.TIMING_REPORT_OPENED:
@@ -665,8 +669,7 @@ set fpga_mcp_result [fpga_mcp_try_commands [list \
 if {![lindex $fpga_mcp_result 0]} {
     error "Failed to display timing report context: [lindex $fpga_mcp_result 1]"
 }
-return "timing_report_opened"
-"""
+""" + finish("timing_report_opened") + "\n"
         return helpers + body
 
     raise ValueError(f"Unsupported navigation script step: {step.value}")

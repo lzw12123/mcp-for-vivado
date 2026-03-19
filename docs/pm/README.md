@@ -193,6 +193,12 @@ Windows 后续可考虑仅通过远程 Linux 执行支持。
 - `WORKFLOW_ORCHESTRATION_HANDOFF_V1.md`：面向流程与编排工程师线程的正式交接文档
 - `TOOLCHAIN_ADAPTER_HANDOFF_V1.md`：面向工具链适配工程师线程的正式交接文档
 - `VIVADO_GUI_SESSION_HANDOFF_V1.md`：面向 Vivado GUI 会话工程师线程的正式交接文档
+- `V1_INTEGRATION_AND_ACCEPTANCE_PLAN.md`：v1 联调、smoke 和最终验收计划
+- `V1_INTEGRATION_EXECUTION_LOG.md`：v1 联调执行日志
+- `V1_DEFECT_LIST.md`：v1 联调缺陷清单
+- `V1_ACCEPTANCE_SUMMARY.md`：v1 最终验收总结
+- `V1_INTEGRATION_TASK_ASSIGNMENTS.md`：v1 联调阶段的角色任务分配
+- `NEXT_ROUND_OPTIMIZATION_BACKLOG.md`：下一轮体验和工程优化 backlog
 - `ROLE_COMPLETION_REPORT_TEMPLATE.md`：所有角色完成任务后必须提交的统一汇报模板
 
 ## 审阅协作规则

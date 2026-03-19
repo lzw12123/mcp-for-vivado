@@ -153,6 +153,7 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(response.status, "requires_user_input")
         self.assertEqual(response.input_type, "toolchain_selection")
         self.assertEqual(response.workspace_id, "ws_demo")
+        self.assertEqual(response.candidate_toolchains[0]["toolchain_id"], "vivado_2025_2")
 
     def test_open_project_completes_successfully_after_binding(self) -> None:
         orchestrator = self.make_orchestrator()
@@ -165,6 +166,37 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(result["state"], "succeeded")
         self.assertEqual(result["visible_step_status"]["step"], "project_opened")
         self.assertEqual(result["outputs"]["session_id"], orchestrator.get_session_snapshot("ws_demo")["session_id"])
+
+    def test_binding_then_replay_original_request_succeeds(self) -> None:
+        orchestrator = self.make_orchestrator()
+        first_response = orchestrator.run_synthesis("ws_demo")
+        self.assertEqual(first_response.status, "requires_user_input")
+
+        orchestrator.set_toolchain_binding("ws_demo", "vivado_2025_2")
+        orchestrator.open_project("ws_demo", str(self.project_path))
+        replay_task_id = orchestrator.run_synthesis("ws_demo")
+        replay_result = orchestrator.task_manager.get_result(replay_task_id)
+
+        self.assertEqual(replay_result["state"], "succeeded")
+        self.assertEqual(replay_result["task_type"], "run_synthesis")
+
+    def test_invalid_binding_scope_returns_validation_error(self) -> None:
+        orchestrator = self.make_orchestrator()
+        result = orchestrator.set_toolchain_binding("ws_demo", "vivado_2025_2", scope="invalid")
+        self.assertEqual(result.category.value, "validation_error")
+        self.assertEqual(result.code, "INVALID_BINDING_SCOPE")
+
+    def test_binding_loss_returns_binding_error(self) -> None:
+        orchestrator = self.make_orchestrator()
+        orchestrator.set_toolchain_binding("ws_demo", "vivado_2025_2")
+        orchestrator.available_toolchains.clear()
+
+        task_id = orchestrator.open_project("ws_demo", str(self.project_path))
+        result = orchestrator.task_manager.get_result(task_id)
+
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(result["error"]["category"], "binding_error")
+        self.assertEqual(result["error"]["failed_stage"], "binding_resolution")
 
     def test_session_reuse_keeps_single_workspace_session(self) -> None:
         orchestrator = self.make_orchestrator()
@@ -215,6 +247,107 @@ class OrchestrationTests(unittest.TestCase):
         result = orchestrator.task_manager.get_result(task_id)
         self.assertEqual(result["state"], "partial_success")
         self.assertEqual(result["warnings"][0]["category"], "visibility_error")
+
+    def test_read_utilization_summary_returns_structured_outputs_without_new_visible_step(self) -> None:
+        orchestrator = self.make_orchestrator()
+        orchestrator.set_toolchain_binding("ws_demo", "vivado_2025_2")
+        orchestrator.open_project("ws_demo", str(self.project_path))
+        orchestrator.run_implementation("ws_demo")
+        task_id = orchestrator.read_utilization_summary("ws_demo")
+
+        result = orchestrator.task_manager.get_result(task_id)
+        self.assertEqual(result["state"], "succeeded")
+        self.assertEqual(result["task_type"], "read_utilization_summary")
+        self.assertIsNone(result["visible_step_status"])
+        self.assertIn("resources", result["outputs"]["data"])
+        self.assertIn("lut", result["outputs"]["data"]["resources"])
+
+    def test_v1_runtime_code_does_not_expose_resume_with_selection(self) -> None:
+        runtime_files = [
+            Path(__file__).resolve().parents[1] / "src" / "fpga_mcp" / "orchestration" / "orchestrator.py",
+            Path(__file__).resolve().parents[1] / "src" / "fpga_mcp" / "mcp" / "server.py",
+            Path(__file__).resolve().parents[1] / "src" / "fpga_mcp" / "orchestration" / "models.py",
+        ]
+        for file_path in runtime_files:
+            self.assertNotIn("resume_with_selection", file_path.read_text(encoding="utf-8"))
+
+    def test_frozen_boundary_close_project_cancel_task_and_remove_project_reference(self) -> None:
+        orchestrator = self.make_orchestrator()
+        orchestrator.set_toolchain_binding("ws_demo", "vivado_2025_2")
+        open_task_id = orchestrator.open_project("ws_demo", str(self.project_path))
+        task_count_before = len(orchestrator.list_tasks())
+
+        close_response = orchestrator.close_project("ws_demo")
+        self.assertEqual(close_response["workspace_id"], "ws_demo")
+        self.assertNotIn("task_id", close_response)
+        self.assertEqual(orchestrator.get_or_create_workspace("ws_demo").active_project_path, None)
+
+        queued_task = orchestrator.task_manager.create_task("ws_demo", TaskType.RUN_SYNTHESIS)
+        cancel_response = orchestrator.cancel_task(queued_task.task_id)
+        self.assertEqual(cancel_response["task_id"], queued_task.task_id)
+        self.assertEqual(cancel_response["state"], "canceled")
+        self.assertEqual(len(orchestrator.list_tasks()), task_count_before + 1)
+
+        orchestrator.open_project("ws_demo", str(self.project_path))
+        remove_task_id = orchestrator.remove_project_reference("ws_demo", [str(self.source_path)])
+        remove_result = orchestrator.task_manager.get_result(remove_task_id)
+        self.assertEqual(remove_result["task_type"], "remove_project_reference")
+        self.assertIn(remove_result["state"], {"succeeded", "partial_success"})
+
+    def test_close_project_without_active_project_is_idempotent(self) -> None:
+        orchestrator = self.make_orchestrator()
+        response = orchestrator.close_project("ws_demo")
+
+        self.assertEqual(response["workspace_id"], "ws_demo")
+        self.assertEqual(response["closed_project_path"], None)
+        self.assertEqual(response["warnings"], [])
+        self.assertIn("No active project", response["summary"])
+
+    def test_state_stage_and_visible_step_are_separated(self) -> None:
+        orchestrator = self.make_orchestrator()
+        orchestrator.set_toolchain_binding("ws_demo", "vivado_2025_2")
+        task_id = orchestrator.open_project("ws_demo", str(self.project_path))
+
+        task = orchestrator.task_manager.get_task(task_id)
+        progress = orchestrator.task_manager.list_progress(task_id)
+        visible_events = orchestrator.task_manager.list_visible_events(task_id)
+        result = orchestrator.task_manager.get_result(task_id)
+
+        running_events = [event for event in progress if event["state"] == "running"]
+        self.assertTrue(any(event["stage"] == "binding_resolution" and event["visible_step"] is None for event in running_events))
+        self.assertEqual(task.state, TaskState.SUCCEEDED)
+        self.assertEqual(task.stage.value, "result_finalize")
+        self.assertEqual(result["visible_step_status"]["step"], "project_opened")
+        self.assertEqual(visible_events[-1]["visible_step"], "project_opened")
+        self.assertNotEqual(result["stage"], result["visible_step_status"]["step"])
+
+    def test_stage_f_status_coverage_samples_exist(self) -> None:
+        orchestrator = self.make_orchestrator(gui_callback=lambda *_args, **_kwargs: False)
+
+        requires_input = orchestrator.open_project("ws_input", str(self.project_path))
+        self.assertEqual(requires_input.status, "requires_user_input")
+
+        invalid_binding = orchestrator.set_toolchain_binding("ws_invalid", "vivado_2025_2", scope="invalid")
+        self.assertEqual(invalid_binding.category.value, "validation_error")
+
+        orchestrator.set_toolchain_binding("ws_partial", "vivado_2025_2")
+        partial_task = orchestrator.open_project("ws_partial", str(self.project_path))
+        self.assertEqual(orchestrator.task_manager.get_result(partial_task)["state"], "partial_success")
+
+        queued_task = orchestrator.task_manager.create_task("ws_partial", TaskType.RUN_SYNTHESIS)
+        cancel_state = orchestrator.cancel_task(queued_task.task_id)
+        self.assertEqual(cancel_state["state"], "canceled")
+
+        success_orchestrator = self.make_orchestrator()
+        success_orchestrator.set_toolchain_binding("ws_success", "vivado_2025_2")
+        success_task = success_orchestrator.open_project("ws_success", str(self.project_path))
+        self.assertEqual(success_orchestrator.task_manager.get_result(success_task)["state"], "succeeded")
+
+        failure_orchestrator = self.make_orchestrator()
+        failure_orchestrator.set_toolchain_binding("ws_fail", "vivado_2025_2")
+        failure_orchestrator.available_toolchains.clear()
+        failed_task = failure_orchestrator.open_project("ws_fail", str(self.project_path))
+        self.assertEqual(failure_orchestrator.task_manager.get_result(failed_task)["state"], "failed")
 
     def test_cancel_queued_task_marks_task_canceled(self) -> None:
         task_manager = InMemoryTaskManager()

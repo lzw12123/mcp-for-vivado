@@ -20,6 +20,7 @@ from fpga_mcp.toolchain import (
     VivadoToolchainDiscovery,
     map_native_error,
 )
+from fpga_mcp.toolchain.report_parser import VivadoReportParser
 from fpga_mcp.toolchain.models import CommandExecution, PreparedVivadoAction
 
 
@@ -244,6 +245,39 @@ class ToolchainAdapterTests(unittest.TestCase):
         self.assertEqual(timing.data["setup_violations"], 0)
         self.assertIn("lut", utilization.data["resources"])
 
+    def test_timing_summary_parser_supports_vivado_2025_2_table_format(self) -> None:
+        report_path = self.root / "reports" / "timing_summary_2025_2.rpt"
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(
+            """Timing Summary Report
+
+------------------------------------------------------------------------------------------------
+| Design Timing Summary
+| ---------------------
+------------------------------------------------------------------------------------------------
+
+    WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)
+    -------      -------  ---------------------  -------------------      -------
+      8.171        0.000                      0                    1        0.644
+
+All user specified timing constraints are met.
+
+---------------------------------------------------------------------------------------------------
+From Clock:  clk
+  To Clock:  clk
+
+Setup :            0  Failing Endpoints,  Worst Slack        8.171ns,  Total Violation        0.000ns
+Hold  :            0  Failing Endpoints,  Worst Slack        0.644ns,  Total Violation        0.000ns
+""",
+            encoding="utf-8",
+        )
+
+        summary = VivadoReportParser().parse_timing_summary(str(report_path))
+
+        self.assertEqual(summary.wns, 8.171)
+        self.assertEqual(summary.tns, 0.0)
+        self.assertEqual(summary.setup_violations, 0)
+
     def test_session_mode_prepares_script_without_subprocess_command(self) -> None:
         project_dir = self.root / "workspace" / "proj"
         project_path = project_dir / "demo.xpr"
@@ -258,6 +292,49 @@ class ToolchainAdapterTests(unittest.TestCase):
         self.assertTrue(result.success)
         self.assertIsNone(result.prepared_action.command)
         self.assertEqual(result.execution_mode, VivadoExecutionMode.SESSION_SCRIPT)
+
+    def test_session_mode_uses_safe_project_reopen_and_close_project_persist(self) -> None:
+        project_dir = self.root / "workspace" / "proj"
+        project_path = project_dir / "demo.xpr"
+        _write_project(project_path, part="xc7z020clg400-1", top="top", sources=[], constraints=[])
+        source = self.root / "rtl" / "helper.v"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("module helper; endmodule\n", encoding="utf-8")
+
+        result = self.adapter.add_sources(
+            self.toolchain,
+            project_path=str(project_path),
+            paths=[str(source)],
+            execution_mode=VivadoExecutionMode.SESSION_SCRIPT,
+        )
+        script_text = result.prepared_action.script_text
+
+        self.assertTrue(result.success)
+        self.assertIn("catch {close_project}", script_text)
+        self.assertIn(f"open_project {{{project_path.resolve(strict=False)}}}", script_text)
+        self.assertIn("close_project", script_text)
+
+    def test_build_scripts_open_design_before_collecting_reports(self) -> None:
+        project_dir = self.root / "workspace" / "proj"
+        project_path = project_dir / "demo.xpr"
+        _write_project(project_path, part="xc7z020clg400-1", top="top", sources=[], constraints=[])
+
+        synth = self.adapter.run_synthesis(
+            self.toolchain,
+            project_path=str(project_path),
+            execution_mode=VivadoExecutionMode.SESSION_SCRIPT,
+        )
+        impl = self.adapter.run_implementation(
+            self.toolchain,
+            project_path=str(project_path),
+            execution_mode=VivadoExecutionMode.SESSION_SCRIPT,
+        )
+
+        self.assertIn("open_synth_design", synth.prepared_action.script_text)
+        self.assertIn("open_impl_design", impl.prepared_action.script_text)
+        self.assertIn("file mkdir", synth.prepared_action.script_text)
+        self.assertIn("file mkdir", impl.prepared_action.script_text)
+        self.assertIn("launch_runs impl_1 -to_step route_design", impl.prepared_action.script_text)
 
     def test_native_error_mapping_uses_standard_category(self) -> None:
         error = map_native_error(

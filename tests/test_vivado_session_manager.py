@@ -19,6 +19,7 @@ from fpga_mcp.session import (
     VivadoSessionState,
     resolve_visible_step_route,
 )
+from fpga_mcp.session.manager import _build_navigation_script
 
 
 class DeadLauncher(NoopVivadoGuiLauncher):
@@ -171,6 +172,35 @@ class SessionManagerTests(unittest.TestCase):
         self.assertTrue(result.degraded)
         self.assertEqual(session.state, VivadoSessionState.DEGRADED)
 
+    def test_release_preserves_degraded_state_after_visibility_failure(self) -> None:
+        manager = InMemoryVivadoSessionManager(
+            launcher=NoopVivadoGuiLauncher(),
+            driver=CallableVivadoGuiDriver(lambda *_args, **_kwargs: False),
+        )
+        acquire = manager.ensure_session(
+            workspace_id="ws_demo",
+            toolchain_id="vivado_2025_2",
+            tool_name="Vivado",
+            version="2025.2",
+            install_path="C:/Xilinx/Vivado/2025.2",
+            executable_path="C:/Xilinx/Vivado/2025.2/bin/vivado.bat",
+            platform="windows",
+            project_path="D:/repo/demo/top.xpr",
+            lease_owner_task_id="task_sync",
+        )
+
+        manager.sync_visible_step(
+            acquire.session.session_id,
+            VisibleStep.SYNTHESIS_COMPLETED,
+            project_path="D:/repo/demo/top.xpr",
+            report_paths=["D:/repo/demo/top.runs/synth_1/runme.log"],
+        )
+        manager.release_session(acquire.session.session_id, "task_sync")
+
+        session = manager.get_session(acquire.session.session_id)
+        self.assertEqual(session.state, VivadoSessionState.DEGRADED)
+        self.assertEqual(session.health, VivadoSessionHealth.DEGRADED)
+
     def test_reserved_step_has_mapping_but_returns_degraded(self) -> None:
         manager = InMemoryVivadoSessionManager(
             launcher=NoopVivadoGuiLauncher(),
@@ -224,6 +254,55 @@ class SessionManagerTests(unittest.TestCase):
         self.assertGreater(len(server.received_scripts), 0)
         self.assertIn("open_files", server.received_scripts[-1])
         self.assertIn("top.v", server.received_scripts[-1])
+
+    def test_project_opened_navigation_does_not_reopen_project(self) -> None:
+        server = FakeVivadoSocketServer()
+        self.addCleanup(server.close)
+        manager = InMemoryVivadoSessionManager(
+            launcher=SocketLauncher(server),
+            driver=TclSocketVivadoGuiDriver(),
+        )
+        acquire = manager.ensure_session(
+            workspace_id="ws_demo",
+            toolchain_id="vivado_2025_2",
+            tool_name="Vivado",
+            version="2025.2",
+            install_path="C:/Xilinx/Vivado/2025.2",
+            executable_path="C:/Xilinx/Vivado/2025.2/bin/vivado.bat",
+            platform="windows",
+            project_path="D:/repo/demo/top.xpr",
+            lease_owner_task_id="task_open",
+        )
+
+        result = manager.sync_visible_step(
+            acquire.session.session_id,
+            VisibleStep.PROJECT_OPENED,
+            project_path="D:/repo/demo/top.xpr",
+        )
+
+        self.assertTrue(result.success)
+        self.assertGreater(len(server.received_scripts), 0)
+        self.assertNotIn("open_project", server.received_scripts[-1])
+        self.assertIn("current_project", server.received_scripts[-1])
+
+    def test_navigation_scripts_finish_without_top_level_return(self) -> None:
+        project_script = _build_navigation_script(
+            VisibleStep.PROJECT_OPENED,
+            project_path="D:/repo/demo/top.xpr",
+            report_paths=[],
+            file_paths=[],
+        )
+        timing_script = _build_navigation_script(
+            VisibleStep.TIMING_REPORT_OPENED,
+            project_path="D:/repo/demo/top.xpr",
+            report_paths=["D:/repo/demo/reports/timing_summary.rpt"],
+            file_paths=[],
+        )
+
+        self.assertNotIn('return "project_opened"', project_script)
+        self.assertNotIn('return "timing_report_opened"', timing_script)
+        self.assertIn('set fpga_mcp_nav_result "project_opened"', project_script)
+        self.assertIn('set fpga_mcp_nav_result "timing_report_opened"', timing_script)
 
 
 if __name__ == "__main__":

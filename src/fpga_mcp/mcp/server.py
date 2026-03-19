@@ -43,6 +43,7 @@ class FpgaMcpServer:
                 McpMethod("run_synthesis", "async", self._run_synthesis),
                 McpMethod("run_implementation", "async", self._run_implementation),
                 McpMethod("read_timing_summary", "async", self._read_timing_summary),
+                McpMethod("read_utilization_summary", "async", self._read_utilization_summary),
                 McpMethod("get_task", "sync", self._get_task),
                 McpMethod("list_tasks", "sync", self._list_tasks),
                 McpMethod("cancel_task", "sync", self._cancel_task),
@@ -142,6 +143,10 @@ class FpgaMcpServer:
     def _read_timing_summary(self, params: dict[str, Any]) -> str | RequiresUserInput:
         workspace_id = self._required_string(params, "workspace_id")
         return self.orchestrator.read_timing_summary(workspace_id)
+
+    def _read_utilization_summary(self, params: dict[str, Any]) -> str | RequiresUserInput:
+        workspace_id = self._required_string(params, "workspace_id")
+        return self.orchestrator.read_utilization_summary(workspace_id)
 
     def _get_task(self, params: dict[str, Any]) -> dict[str, Any] | ErrorEnvelope:
         task_id = self._required_string(params, "task_id")

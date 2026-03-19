@@ -102,10 +102,6 @@ puts $fpga_mcp_meta "port=$fpga_mcp_port"
 puts $fpga_mcp_meta "pid=[pid]"
 puts $fpga_mcp_meta "project=$fpga_mcp_initial_project"
 close $fpga_mcp_meta
-
-if {{$fpga_mcp_initial_project ne ""}} {{
-    catch {{open_project $fpga_mcp_initial_project}}
-}}
 """
     script_path.write_text(script.strip() + "\n", encoding="utf-8")
 

@@ -149,7 +149,7 @@ class VivadoAdapter:
         tcl_lines = [create_clause]
         if top:
             tcl_lines.append(f"set_property top {{{top}}} [current_fileset]")
-        tcl_lines.extend(["save_project", "puts {FPGA_MCP_CREATE_PROJECT_DONE}"])
+        tcl_lines.extend(["close_project", "puts {FPGA_MCP_CREATE_PROJECT_DONE}"])
         result = self._execute_operation(
             toolchain=toolchain,
             operation="create_project",
@@ -195,7 +195,7 @@ class VivadoAdapter:
             toolchain=toolchain,
             operation="open_project",
             project_path=normalized_project_path,
-            script_text=f"open_project {{{normalized_project_path}}}\nputs {{FPGA_MCP_OPEN_PROJECT_DONE}}\n",
+            script_text=self._safe_open_project_clause(normalized_project_path) + "puts {FPGA_MCP_OPEN_PROJECT_DONE}\n",
             execution_mode=execution_mode,
             failed_stage=TaskStage.PROJECT_PREPARE,
             context={"project_path": normalized_project_path},
@@ -217,7 +217,7 @@ class VivadoAdapter:
             toolchain=toolchain,
             operation="close_project",
             project_path=normalized_project_path,
-            script_text=f"open_project {{{normalized_project_path}}}\nclose_project\nputs {{FPGA_MCP_CLOSE_PROJECT_DONE}}\n",
+            script_text=self._safe_open_project_clause(normalized_project_path) + "close_project\nputs {FPGA_MCP_CLOSE_PROJECT_DONE}\n",
             execution_mode=execution_mode,
             failed_stage=TaskStage.PROJECT_PREPARE,
             context={"project_path": normalized_project_path},
@@ -297,9 +297,10 @@ class VivadoAdapter:
 
         remove_targets = " ".join(f"[get_files {{{path}}}]" for path in normalized_paths)
         script = (
-            f"open_project {{{normalized_project_path}}}\n"
+            self._safe_open_project_clause(normalized_project_path)
+            +
             f"remove_files [list {remove_targets}]\n"
-            "save_project\n"
+            "close_project\n"
             "puts {FPGA_MCP_REMOVE_REFERENCE_DONE}\n"
         )
         result = self._execute_operation(
@@ -371,7 +372,7 @@ class VivadoAdapter:
             operation="run_implementation",
             project_path=project_path,
             run_name="impl_1",
-            launch_clause=f"launch_runs impl_1 -jobs {jobs}",
+            launch_clause=f"launch_runs impl_1 -to_step route_design -jobs {jobs}",
             failed_stage=TaskStage.TOOL_EXECUTION,
             execution_mode=execution_mode,
         )
@@ -389,7 +390,8 @@ class VivadoAdapter:
         run_dir = self._run_dir(normalized_project_path, "impl_1")
         bitstream_path = normalize_path(Path(run_dir) / f"{project.top or project.project_name}.bit")
         script = (
-            f"open_project {{{normalized_project_path}}}\n"
+            self._safe_open_project_clause(normalized_project_path)
+            +
             f"launch_runs impl_1 -to_step write_bitstream -jobs {jobs}\n"
             "wait_on_run impl_1\n"
             "puts {FPGA_MCP_BITSTREAM_DONE}\n"
@@ -484,10 +486,11 @@ class VivadoAdapter:
 
         file_list = " ".join(f"{{{path}}}" for path in normalized_paths)
         script = (
-            f"open_project {{{normalized_project_path}}}\n"
+            self._safe_open_project_clause(normalized_project_path)
+            +
             f"add_files -fileset {fileset} [list {file_list}]\n"
             "update_compile_order -fileset sources_1\n"
-            "save_project\n"
+            "close_project\n"
             f"puts {{FPGA_MCP_{operation.upper()}_DONE}}\n"
         )
         result = self._execute_operation(
@@ -523,10 +526,18 @@ class VivadoAdapter:
             normalize_path(Path(reports_dir) / "timing_summary.rpt"),
             normalize_path(Path(reports_dir) / "utilization_summary.rpt"),
         ]
+        post_run_open_clause = (
+            "catch {open_run synth_1}\ncatch {open_synth_design}\n"
+            if run_name == "synth_1"
+            else "catch {open_run impl_1}\ncatch {open_impl_design}\n"
+        )
         script = (
-            f"open_project {{{normalized_project_path}}}\n"
+            self._safe_open_project_clause(normalized_project_path)
+            +
             f"{launch_clause}\n"
             f"wait_on_run {run_name}\n"
+            f"{post_run_open_clause}"
+            f"file mkdir {{{reports_dir}}}\n"
             f"report_timing_summary -file {{{report_paths[1]}}}\n"
             f"report_utilization -file {{{report_paths[2]}}}\n"
             f"puts {{FPGA_MCP_{operation.upper()}_DONE}}\n"
@@ -657,6 +668,9 @@ class VivadoAdapter:
             script_path=normalize_path(script_path),
             context=context,
         )
+
+    def _safe_open_project_clause(self, project_path: str) -> str:
+        return f"catch {{close_project}}\nopen_project {{{project_path}}}\n"
 
     def _validation_failure(self, code: str, message: str, detail: str) -> AdapterOperationResult:
         return self._error_result(

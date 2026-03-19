@@ -236,6 +236,7 @@ class Orchestrator:
             )
 
         closed_path = workspace.active_project_path
+        session.project_path = None
         workspace.active_project_path = None
         return {
             "workspace_id": workspace_id,
@@ -310,6 +311,19 @@ class Orchestrator:
             session_id=workspace.active_session_id,
         )
         self._run_read_timing_summary(task, workspace)
+        return task.task_id
+
+    def read_utilization_summary(self, workspace_id: str) -> RequiresUserInput | str:
+        workspace = self.get_or_create_workspace(workspace_id)
+        if not self._has_effective_binding(workspace):
+            return self._requires_toolchain_selection(workspace_id)
+
+        task = self.task_manager.create_task(
+            workspace_id,
+            TaskType.READ_UTILIZATION_SUMMARY,
+            session_id=workspace.active_session_id,
+        )
+        self._run_read_utilization_summary(task, workspace)
         return task.task_id
 
     def get_task(self, task_id: str) -> dict[str, Any] | None:
@@ -636,6 +650,63 @@ class Orchestrator:
                 success_summary="Timing summary collected successfully.",
                 degraded_summary="Timing summary collected, but GUI failed to open the timing view.",
                 report_paths=result.reports,
+            )
+        finally:
+            self._release_session(task)
+
+    def _run_read_utilization_summary(self, task: TaskRecord, workspace: WorkspaceContext) -> None:
+        self.task_manager.start_task(task)
+        try:
+            if self._cancel_if_requested(task):
+                return
+            if not workspace.active_project_path:
+                self._fail(
+                    task,
+                    code="PROJECT_NOT_OPEN",
+                    category=ErrorCategory.VALIDATION,
+                    message="No active project is open for this workspace.",
+                    detail="Utilization summary requires an active project context.",
+                    retryable=False,
+                )
+                return
+
+            toolchain = self._resolve_toolchain(workspace, task)
+            if toolchain is None:
+                return
+            session = self._prepare_session(
+                task,
+                workspace,
+                toolchain,
+                project_path=workspace.active_project_path,
+                require_project_match=True,
+                progress_hint="Preparing utilization-report session",
+            )
+            if session is None:
+                return
+
+            self.task_manager.set_stage(task, TaskStage.REPORT_COLLECT, "Collecting utilization summary")
+            result = self.adapter.read_utilization_summary(workspace.active_project_path)
+            if not result.success:
+                self._complete_failed_adapter_result(task, result)
+                return
+
+            outputs = {
+                "project_path": result.project_path,
+                "report_paths": result.reports,
+                "artifact_paths": result.artifacts,
+                "session_id": workspace.active_session_id,
+            }
+            if result.data:
+                outputs["data"] = result.data
+            self.task_manager.complete(
+                task=task,
+                state=TaskState.SUCCEEDED,
+                summary="Utilization summary collected successfully.",
+                outputs=outputs,
+                metrics=result.metrics,
+                warnings=result.warnings,
+                error=None,
+                visible_step_status=None,
             )
         finally:
             self._release_session(task)

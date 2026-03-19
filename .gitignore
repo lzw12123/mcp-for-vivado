@@ -10,3 +10,4 @@ dist/
 build/
 *.egg-info/
 .tmp_tests/
+.tmp_phase_e_gui_validation/
