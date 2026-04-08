@@ -197,8 +197,29 @@ Windows 后续可考虑仅通过远程 Linux 执行支持。
 - `V1_INTEGRATION_EXECUTION_LOG.md`：v1 联调执行日志
 - `V1_DEFECT_LIST.md`：v1 联调缺陷清单
 - `V1_ACCEPTANCE_SUMMARY.md`：v1 最终验收总结
+- `CURRENT_PROJECT_STATUS_OVERVIEW.md`：当前项目最终状态总览
+- `V2_PLANNING_OUTLINE.md`：v2 版本规划提纲
+- `V2_IP_DESIGN_HANDOFF.md`：v2 AI 设计 IP 核交接文档
+- `V2_BLOCK_DESIGN_HANDOFF.md`：v2 AI 设计 Block Design 交接文档
+- `V2_SIMULATION_HANDOFF.md`：v2 AI 驱动仿真交接文档
+- `V2_ILA_DEBUG_HANDOFF.md`：v2 AI 驱动 ILA 调试交接文档
+- `V2_AI_PARAMETER_INFERENCE_HANDOFF.md`：v2 AI 参数推导交接文档
+- `V2_TIMING_CLOSURE_HANDOFF.md`：v2 自动时序分析与约束收敛交接文档
+- `V2_THREAD_LAUNCH_PLAN.md`：v2 第一批线程启动方案
+- `V2_PHASE2_KICKOFF.md`：v2 phase-2 启动说明与当前 PM 决策
+- `V2_PHASE2_CHECKPOINT_MEMO.md`：v2 phase-2 capability checkpoint 的 PM 正式收口 memo
+- `V2_PHASE3_FIRSTLINE_CHECKPOINT_MEMO.md`：v2 phase-3 第一主线 checkpoint 的 PM 正式收口 memo
+- `V2_PHASE3_SECONDLINE_CHECKPOINT_MEMO.md`：v2 phase-3 第二主线 checkpoint 的 PM 正式收口 memo
+- `V2_PHASE3_THIRDLINE_CHECKPOINT_MEMO.md`：v2 phase-3 第三主线 checkpoint 的 PM 正式收口 memo
+- `V2_PHASE3_FOURTHLINE_CHECKPOINT_MEMO.md`：v2 phase-3 第四主线 checkpoint 的 PM 正式收口 memo
+- `V2_PHASE3_FIFTHLINE_CHECKPOINT_MEMO.md`：v2 phase-3 第五主线 checkpoint 的 PM 正式收口 memo
+- `V2_PHASE3_SIXTHLINE_CHECKPOINT_MEMO.md`：v2 phase-3 第六主线 checkpoint 的 PM 正式收口 memo
+- `V2_PHASE3_SEVENTHLINE_CHECKPOINT_MEMO.md`：v2 phase-3 第七主线 checkpoint 的 PM 正式收口 memo
+- `V2_FINAL_COMPLETION_MEMO.md`：v2 整体完成的 PM 正式收口 memo
 - `V1_INTEGRATION_TASK_ASSIGNMENTS.md`：v1 联调阶段的角色任务分配
 - `NEXT_ROUND_OPTIMIZATION_BACKLOG.md`：下一轮体验和工程优化 backlog
+- `OPT_001_GUI_SWITCHING_SMOOTHNESS_HANDOFF.md`：下一轮 GUI 切换抖动优化交接文档
+- `V1_DEFECT_006_UTILIZATION_PARSER_HANDOFF.md`：`V1-DEFECT-006` 修复交接文档
 - `ROLE_COMPLETION_REPORT_TEMPLATE.md`：所有角色完成任务后必须提交的统一汇报模板
 
 ## 审阅协作规则

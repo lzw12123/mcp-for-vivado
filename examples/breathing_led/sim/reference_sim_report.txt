@@ -1,0 +1,4 @@
+CHECKPOINT   0 phase0=  0 phase2=  0 brightness0=  0 brightness1=127 brightness2=  0
+CHECKPOINT  64 phase0= 64 phase2=192 brightness0= 64 brightness1= 63 brightness2= 63
+CHECKPOINT 127 phase0=127 phase2=125 brightness0=127 brightness1=  0 brightness2=125
+BREATHING_LED_REF_SIM_PASS

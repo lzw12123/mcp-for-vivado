@@ -3,16 +3,20 @@
 ## 1. 适用对象
 本文档面向希望在本机使用 `MCP for Vivado` 的用户，覆盖从安装到基本使用的最短路径。
 
-## 2. 环境要求
+## 2. 当前版本
+- 当前发布版本：`v2.0.0`
+- PM 结论：`v2 已整体完成`
+
+## 3. 环境要求
 - 操作系统：
-  - Windows：已完成实机联调
-  - Ubuntu：代码支持，但本轮未完成实机联调
+  - Windows：当前发布主线，已完成收口
+  - Ubuntu：代码支持，但当前发布结论主要基于 Windows 范围
 - Python：`3.11+`
 - Vivado：
   - 最低支持：`2018.3`
   - 当前实机验证版本：`2025.2`
 
-## 3. 安装步骤
+## 4. 安装步骤
 
 ### 3.1 获取代码
 ```powershell
@@ -45,7 +49,7 @@ python -m venv .venv
 .\.venv\Scripts\python -m pip install -e .
 ```
 
-## 4. 基本使用
+## 5. 基本使用
 
 ### 4.1 进入 Python 环境
 ```powershell
@@ -53,11 +57,11 @@ cd D:\ai_playgraund\vivado_mcp
 .\.venv\Scripts\python
 ```
 
-### 4.2 创建 MCP 入口
+### 5.2 创建 MCP 入口
 ```python
-from fpga_mcp import FpgaMcpServer
+from fpga_mcp import FpgaMcpV2PublicServer
 
-server = FpgaMcpServer()
+server = FpgaMcpV2PublicServer()
 ```
 
 ### 4.3 查看可用方法
@@ -65,60 +69,50 @@ server = FpgaMcpServer()
 server.list_methods()
 ```
 
-### 4.4 发现本机 Vivado
+### 5.4 创建 workflow
 ```python
-server.invoke("discover_toolchains", {
-    "search_paths": [r"C:\Xilinx\2025.2"]
-})
-```
-
-### 4.5 设置 workspace 绑定
-```python
-server.invoke("set_toolchain_binding", {
-    "workspace_id": "ws_demo",
-    "toolchain_id": "vivado_2025_2"
-})
-```
-
-### 4.6 打开工程
-```python
-server.invoke("open_project", {
+server.invoke("create_workflow", {
     "workspace_id": "ws_demo",
     "project_path": r"D:\fpga_projects\demo\demo.xpr"
 })
 ```
 
-### 4.7 轮询任务结果
-异步方法会返回：
-- `status = accepted`
-- `task_id`
-
-然后通过：
-
+### 5.5 设计 / 仿真主流程示例
 ```python
-server.invoke("get_task", {"task_id": "<task_id>"})
-```
-
-### 4.8 主流程示例
-```python
-server.invoke("add_sources", {
+server.invoke("design_ip", {
     "workspace_id": "ws_demo",
-    "paths": [r"D:\fpga_projects\demo\rtl\top.v"]
+    "intent_summary": "Design an AXI-lite controlled PWM IP."
 })
 
-server.invoke("add_constraints", {
+server.invoke("design_block_design", {
     "workspace_id": "ws_demo",
-    "paths": [r"D:\fpga_projects\demo\constraints\base.xdc"]
+    "intent_summary": "Compose a Zynq block design with GPIO and UART."
 })
 
-server.invoke("run_synthesis", {"workspace_id": "ws_demo"})
-server.invoke("run_implementation", {"workspace_id": "ws_demo"})
-server.invoke("read_timing_summary", {"workspace_id": "ws_demo"})
-server.invoke("read_utilization_summary", {"workspace_id": "ws_demo"})
-server.invoke("close_project", {"workspace_id": "ws_demo"})
+server.invoke("run_simulation", {
+    "workspace_id": "ws_demo",
+    "intent_summary": "Run functional revalidation for the current design."
+})
 ```
 
-## 5. 返回结果说明
+### 5.6 查看 workflow
+```python
+server.invoke("list_workflows", {"workspace_id": "ws_demo"})
+server.invoke("get_workflow", {"workflow_id": "<workflow_id>"})
+server.invoke("get_workflow_events", {"workflow_id": "<workflow_id>"})
+```
+
+### 5.7 继续执行 / 补输入
+```python
+server.invoke("confirm_workflow", {"workflow_id": "<workflow_id>"})
+server.invoke("reject_workflow", {"workflow_id": "<workflow_id>"})
+server.invoke("submit_workflow_input", {
+    "workflow_id": "<workflow_id>",
+    "provided_input": {"toolchain_id": "vivado_2025_2"}
+})
+```
+
+## 6. 返回结果说明
 
 ### 5.1 sync 方法
 成功：
@@ -131,31 +125,28 @@ server.invoke("close_project", {"workspace_id": "ws_demo"})
 {"status": "error", "error": {...}}
 ```
 
-### 5.2 async 方法
+### 6.2 async 方法
 接受执行：
 ```json
-{"status": "accepted", "task_id": "...", "task": {...}}
+{"status": "accepted", "workflow_id": "...", "workflow": {...}}
 ```
 
-### 5.3 未绑定时
-Vivado 相关 async 方法会返回：
+### 6.3 需要确认或补输入时
+workflow 相关返回会通过公共包络暴露：
 ```json
-{"status": "requires_user_input", ...}
+{
+  "pending_confirmation": {...},
+  "pending_user_input": {...}
+}
 ```
 
-恢复路径固定为：
-1. `set_toolchain_binding`
-2. 重放原请求
-
-## 6. 当前已知限制
-- `open_block_design`、`run_simulation` 不在 v1 范围内
+## 7. 当前已知边界
+- 当前发布结论主要基于 Windows 范围
 - 当前只保证“由 MCP 启动并管理”的 Vivado GUI 会话
-- Ubuntu 尚未完成本轮实机联调
-- 当前仍有 1 个非阻塞遗留问题：
-  - `V1-DEFECT-006`
+- `expected_behavior_ref`、`stimulus_mapping_ref` 仍处于 semantic-freeze
+- 更细粒度 provenance 仍属于 internal / companion，不应作为长期 public contract 强依赖
 
-## 7. 参考文档
+## 8. 参考文档
 - [README.md](/D:/ai_playgraund/vivado_mcp/README.md)
-- [V1_MCP_METHODS.md](/D:/ai_playgraund/vivado_mcp/docs/mcp/V1_MCP_METHODS.md)
+- [V2_PUBLIC_API.md](/D:/ai_playgraund/vivado_mcp/docs/mcp/V2_PUBLIC_API.md)
 - [AI_INSTALL_AND_USAGE.md](/D:/ai_playgraund/vivado_mcp/docs/AI_INSTALL_AND_USAGE.md)
-

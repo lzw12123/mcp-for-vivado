@@ -52,7 +52,9 @@
             "implementation_completed",
             "timing_report_opened",
             "block_design_opened",
-            "simulation_result_opened"
+            "simulation_result_opened",
+            "ila_config_opened",
+            "ila_capture_opened"
           ]
         },
         "status": {

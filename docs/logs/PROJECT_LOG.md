@@ -638,3 +638,496 @@
   - 同一 session、同一工程、会话健康时，多个操作仍采用“`close_project -> open_project`”保守路径，导致 GUI 在选择工程界面和工程页面之间频繁切换。
 - 处理策略：
   - 作为下一轮高优先级体验优化，不阻塞当前版本 smoke 收口与最终验收。
+
+### 2026-03-19 下一轮交接文档已创建
+- 已创建：
+  - `docs/pm/OPT_001_GUI_SWITCHING_SMOOTHNESS_HANDOFF.md`
+  - `docs/pm/V1_DEFECT_006_UTILIZATION_PARSER_HANDOFF.md`
+- 用途：
+  - 前者用于下一轮 GUI 工程页切换抖动优化
+  - 后者用于修复真实 Vivado 2025.2 utilization 报表解析问题
+
+### 2026-03-19 OPT-001 优化验收
+- 已收到工具链适配工程师关于 `OPT-001` 的完成汇报
+- PM 实际复核并执行：
+  - `python -m py_compile src/fpga_mcp/session/manager.py`
+  - `$env:PYTHONPATH='src'; python -c "from fpga_mcp.session.manager import InMemoryVivadoSessionManager; from fpga_mcp.mcp.server import FpgaMcpServer; print('import_ok')"`
+  - `$env:PYTHONPATH='src'; python -m unittest tests.test_toolchain_adapter -v`
+  - `$env:PYTHONPATH='src'; python -m unittest tests.test_vivado_session_manager tests.test_mcp_server -v`
+- 结果：
+  - `session/manager.py` 的阻断性 `SyntaxError` 已修复，导入恢复正常
+  - adapter 层已取消同一 session / 同一 project / session 健康情况下的无条件 `close_project -> open_project`
+  - `close_project` 不再为关闭动作先 reopen 工程
+  - toolchain 定向回归 13 项通过
+  - session / mcp 相关回归 18 项通过
+  - 真实 GUI smoke 结果文件已更新为 `.tmp_phase_e_gui_validation/84738aab/stage_g_gui_smoke_results.json`
+- PM 结论：
+  - `OPT-001` 已通过验收并关闭
+  - 当前下一轮 backlog 中已无 open 的阻塞缺陷或已分派优化项
+
+### 2026-03-19 OPT-001 最终收口
+- 已收到包含 GUI/session 联调结果的最终汇报
+- PM 实际复核并执行：
+  - `$env:PYTHONPATH='src'; python -m unittest tests.test_toolchain_adapter tests.test_vivado_session_manager tests.test_mcp_server -v`
+  - `$env:PYTHONPATH='src'; python -m unittest discover -s tests -v`
+- 结果：
+  - 定向回归 31 项通过
+  - 全量回归 47 项通过
+  - `opt_001_gui_switching_validation.py` 真实 GUI 验证通过
+  - `stage_g_gui_smoke.py` 复验通过
+  - 6 个 mandatory visible step 的 GUI 体验均确认改善
+  - 同一 session / 同一 project / session 健康时，工程选择页与 Project Summary 之间的重复切换已明显减少
+  - `close_project` 后 session 快照清理已补齐，`project_path`、`last_visible_step`、`last_target_context` 会一起清空
+  - 未登记新缺陷；`run_implementation` 的一次瞬时失败已记录为观察项，当前不构成稳定缺陷
+- PM 结论：
+  - `OPT-001` 已最终收口并关闭
+
+### 2026-03-19 当前项目最终状态总览已整理
+- 已新增 PM 总览文档：
+  - `docs/pm/CURRENT_PROJECT_STATUS_OVERVIEW.md`
+- 用途：
+  - 用于快速查看当前发布结论、已交付能力、验收状态、缺陷收口状态、环境结论和下一步建议
+
+### 2026-03-19 v2 规划提纲已建立
+- 已新增：
+  - `docs/pm/V2_PLANNING_OUTLINE.md`
+- v2 核心方向已明确纳入：
+  - AI 设计 IP 核
+  - AI 设计 Block Design
+  - AI 基于工程上下文自动设置 IP 参数
+  - AI 自动设计仿真参数并执行仿真
+  - ILA 调试闭环
+- 当前建议：
+  - 后续按能力域拆分为独立 v2 交接文档，再启动下一轮实现线程
+
+### 2026-03-19 v2 总目标进一步收敛
+- 用户明确希望的目标是：
+  - 用户说明项目功能
+  - AI 全自动完成设计、调用 IP、编写代码、仿真分析、ILA 调试和自动调整
+- 已据此补充：
+  - `docs/pm/V2_TIMING_CLOSURE_HANDOFF.md`
+- v2 规划已进一步升级为：
+  - AI 设计 IP 核
+  - AI 设计 Block Design
+  - AI 自动设计仿真参数并执行仿真
+  - AI 基于仿真和 ILA 结果持续分析与调整
+  - AI 自动时序分析、约束生成与收敛
+
+### 2026-03-19 v2 第一批正式交接文档已补齐
+- 已新增：
+  - `docs/pm/V2_IP_DESIGN_HANDOFF.md`
+  - `docs/pm/V2_BLOCK_DESIGN_HANDOFF.md`
+  - `docs/pm/V2_SIMULATION_HANDOFF.md`
+  - `docs/pm/V2_ILA_DEBUG_HANDOFF.md`
+  - `docs/pm/V2_AI_PARAMETER_INFERENCE_HANDOFF.md`
+- 当前 v2 交接文档集合已形成：
+  - AI 设计 IP 核
+  - AI 设计 Block Design
+  - AI 驱动仿真
+  - AI 驱动 ILA 调试
+  - AI 参数推导
+  - AI 自动时序分析与约束收敛
+
+### 2026-03-19 v2 第一批线程启动方案已整理
+- 已新增：
+  - `docs/pm/V2_THREAD_LAUNCH_PLAN.md`
+- 当前建议启动顺序：
+  1. 系统架构师线程
+  2. 工具链适配工程师线程
+  3. Vivado GUI 会话工程师线程
+  4. 流程与编排工程师线程
+  5. MCP 接口实现角色
+
+### 2026-03-19 v2 启动前日志收口
+- v1 当前状态：
+  - 已完成验收
+  - 可发布
+  - 原 v1 遗留项 `V1-DEFECT-006` 与 `OPT-001` 均已关闭
+- 当前主参考文档：
+  - `docs/pm/CURRENT_PROJECT_STATUS_OVERVIEW.md`
+  - `docs/pm/V2_PLANNING_OUTLINE.md`
+  - `docs/pm/V2_THREAD_LAUNCH_PLAN.md`
+- 当前已准备好的 v2 交接文档：
+  - `docs/pm/V2_IP_DESIGN_HANDOFF.md`
+  - `docs/pm/V2_BLOCK_DESIGN_HANDOFF.md`
+  - `docs/pm/V2_SIMULATION_HANDOFF.md`
+  - `docs/pm/V2_ILA_DEBUG_HANDOFF.md`
+  - `docs/pm/V2_AI_PARAMETER_INFERENCE_HANDOFF.md`
+  - `docs/pm/V2_TIMING_CLOSURE_HANDOFF.md`
+- v2 已冻结的核心目标：
+  - AI 设计 IP 核
+  - AI 设计 Block Design
+  - AI 按工程上下文自动设置 IP 参数
+  - AI 自动设计仿真参数并执行仿真
+  - AI 插入并使用 ILA
+  - AI 自动时序分析、约束生成与收敛
+  - 最终朝“用户说明项目功能，AI 自动完成设计、验证、调试与收敛”推进
+- 明日建议启动顺序：
+  1. 系统架构师线程
+  2. 工具链适配工程师线程
+  3. Vivado GUI 会话工程师线程
+- 明日不建议立即启动的线程：
+  - 流程与编排工程师线程
+  - MCP 接口实现角色
+  - 原因：应等待架构边界、底层适配能力和 GUI 可视策略先收敛
+- 明日执行约束：
+  - 各线程完成后仍必须按 `docs/pm/ROLE_COMPLETION_REPORT_TEMPLATE.md` 回报
+  - 用户将汇报原文贴回 PM 线程，由 PM 继续验收
+
+### 2026-03-23 v2 phase-2 启动收口
+- v1 当前结论：
+  - 已完成并可发布
+- v2 phase-1 public 当前结论：
+  - 已完成并可发布
+- 当前正式公开的 v2 phase-1 方法冻结为 10 个：
+  - `create_workflow`
+  - `get_workflow`
+  - `list_workflows`
+  - `design_block_design`
+  - `design_ip`
+  - `run_simulation`
+  - `confirm_workflow`
+  - `reject_workflow`
+  - `cancel_workflow`
+  - `submit_workflow_input`
+- 当前仍保留在 draft/internal 的高波动能力：
+  - `get_workflow_events`
+  - `timing_closure`
+  - `ila_debug`
+- PM 已新增：
+  - `docs/pm/V2_PHASE2_KICKOFF.md`
+- phase-2 当前优先级：
+  1. workflow 持久化
+  2. `timing_closure` 自动推进增强
+  3. `ila_debug` 自动化深度增强
+  4. `get_workflow_events` public 评审
+- PM 当前决策：
+  - 不再优先扩张 phase-1 public 方法面
+  - 先增强内部闭环稳定性，再决定下一批公开能力
+
+### 2026-04-02 v2 phase-2 checkpoint 正式收口
+- 已收到系统架构师关于 phase-2 capability checkpoint 的正式评审结果。
+- PM 已正式确认：
+  - v2 phase-2 已达到 capability checkpoint
+  - 当前应阶段性冻结 phase-2 能力集合
+  - 后续不再继续向 phase-2 追加新的 public surface 或强 schema
+- phase-2 当前正式成果冻结为：
+  - 统一 `DomainTransitionPolicyGraph`
+  - 统一风险裁决
+  - 统一 `WorkflowContext / EvidenceBundle / DesignDelta / ActionProposal / CoverageInventory / CoverageProof`
+  - 已打通的 10 条 cross-domain / post-design reentry 主路径
+- 当前已冻结的 10 条主路径：
+  - `run_simulation -> execute_timing_closure`
+  - `run_simulation -> execute_ila_debug`
+  - `execute_ila_debug -> execute_timing_closure`
+  - `execute_ila_debug -> run_simulation`
+  - `execute_timing_closure -> design_ip`
+  - `execute_timing_closure -> design_block_design`
+  - `design_ip -> execute_timing_closure`
+  - `design_block_design -> execute_timing_closure`
+  - `design_ip -> run_simulation`
+  - `design_block_design -> run_simulation`
+- PM 已确认以下边界继续保持不变：
+  - companion payload 不上提为正式 public/schema
+  - public event 的 transition / coverage 字段继续保持语义冻结
+  - `timing_closure` / `ila_debug` 继续保持 draft/internal 方法定位
+  - confirmation-first 路径不因实现已存在而默认放宽为 auto-execute
+- phase-2 后续执行分流：
+  - 一条线进入阶段性收口 / 发布准备
+  - 一条线将 phase-3 候选与 backlog 从 phase-2 切出
+- 已新增 PM 收口文档：
+  - `docs/pm/V2_PHASE2_CHECKPOINT_MEMO.md`
+- 已更新：
+  - `docs/pm/README.md`
+  - `docs/pm/V2_PHASE2_KICKOFF.md`
+
+### 2026-04-07 v2 phase-3 第一主线 checkpoint 正式收口
+- 已收到并完成 phase-3 第一主线的 PM 收口。
+- PM 已正式确认：
+  - phase-3 第一主线已完成阶段性收口
+  - 当前正式冻结的是 `topology-aware coverage proof` 第一主线能力集合
+  - 当前不继续扩大 public MCP surface
+  - 当前不继续扩大 companion / provenance 的 public/schema freeze 面
+- phase-3 第一主线当前正式完成的能力集合包括：
+  - toolchain 侧 topology-aware coverage proof 增强
+  - orchestration 对 topology-aware proof 的正式消费
+  - 多 testbench / oracle / stimulus 的最小稳定内部策略
+  - public event transition / coverage 的小范围显式 schema freeze
+- 当前 freeze-now 子集正式接受为：
+  - `coverage_scope`
+  - `coverage_assessment_ref`
+  - `used_testbench_ref`
+  - `trigger_kind`
+  - `follow_up_class`
+  - `trigger_ref`
+- 当前继续保持 semantic-freeze：
+  - `expected_behavior_ref`
+  - `stimulus_mapping_ref`
+- 当前继续保持 companion / internal：
+  - `block_design_refs`
+  - `interface_surface_refs`
+  - `functional_surface_refs`
+  - `system_scope_notes`
+  - `oracle_hints`
+  - `stimulus_hints`
+  - `coverage_gap_analysis`
+  - `target_alignment_hints`
+  - 多 candidate arbitration trace / ranking provenance
+- PM 当前建议的下一条 phase-3 主线：
+  - user-authored oracle / stimulus contract validation
+- 已新增 PM 收口文档：
+  - `docs/pm/V2_PHASE3_FIRSTLINE_CHECKPOINT_MEMO.md`
+- 已更新：
+  - `docs/pm/README.md`
+
+### 2026-04-07 v2 phase-3 第二主线 checkpoint 正式收口
+- 已收到并完成 phase-3 第二主线的 PM 收口。
+- PM 已正式确认：
+  - phase-3 第二主线已完成阶段性收口
+  - 当前正式冻结的是 `user-authored oracle / stimulus contract validation` 第二主线能力集合
+  - 当前不继续扩大 public MCP surface
+  - 当前不继续扩大 contract / provenance 的 public/schema freeze 面
+- phase-3 第二主线当前正式完成的能力集合包括：
+  - contract validation 架构边界冻结
+  - adapter 侧最小 contract validation 结果模型
+  - orchestration 对 contract validation 的正式消费
+  - contract-aware 的多 testbench / oracle / stimulus 最小稳定策略
+  - public schema review，并确认本轮不扩大 public schema
+- 当前继续保持 semantic-freeze：
+  - `expected_behavior_ref`
+  - `stimulus_mapping_ref`
+- 当前继续保持 companion / internal：
+  - `contract_kind`
+  - `contract_source`
+  - `contract_scope`
+  - `binding_mode`
+  - `validation_status`
+  - `validation_basis_ref`
+  - `validation_gap_codes`
+  - `oracle_contract_validation_ref`
+  - `stimulus_contract_validation_ref`
+  - `contract_validation_refs`
+  - `contract_validations`
+  - `contract_validations_by_ref`
+  - contract derivation / parser trace
+  - file-format-specific contract metadata
+  - `oracle_hints`
+  - `stimulus_hints`
+- PM 当前建议的下一条 phase-3 主线：
+  - user-authored oracle / stimulus 内容级 semantic validation
+- 已新增 PM 收口文档：
+  - `docs/pm/V2_PHASE3_SECONDLINE_CHECKPOINT_MEMO.md`
+- 已更新：
+  - `docs/pm/README.md`
+
+### 2026-04-07 v2 phase-3 第三主线 checkpoint 正式收口
+- 已收到并完成 phase-3 第三主线的 PM 收口。
+- PM 已正式确认：
+  - phase-3 第三主线已完成阶段性收口
+  - 当前正式冻结的是 `user-authored oracle / stimulus 内容级 semantic validation` 第三主线能力集合
+  - 当前不继续扩大 public MCP surface
+  - 当前不继续扩大 semantic / provenance 的 public/schema freeze 面
+- phase-3 第三主线当前正式完成的能力集合包括：
+  - semantic validation 架构边界冻结
+  - adapter 侧最小 semantic validation 结果模型
+  - orchestration 对 semantic validation 的正式消费
+  - semantic-aware 的多 testbench / oracle / stimulus 最小稳定策略
+  - public schema review，并确认本轮不扩大 public schema
+- 当前继续保持 semantic-freeze：
+  - `expected_behavior_ref`
+  - `stimulus_mapping_ref`
+- 当前继续保持 companion / internal：
+  - `oracle_semantic_class`
+  - `oracle_observation_scope`
+  - `oracle_strictness`
+  - `stimulus_semantic_class`
+  - `stimulus_drive_scope`
+  - `stimulus_determinism`
+  - `semantic_validation_status`
+  - `semantic_basis_ref`
+  - `semantic_gap_codes`
+  - parser AST / IR
+  - raw diagnostics
+  - normalization trace
+  - file-format-specific parser metadata
+  - semantic derivation / normalization provenance
+  - semantic-aware multi candidate arbitration trace / ranking provenance
+- PM 当前建议的下一条 phase-3 主线：
+  - user-authored oracle / stimulus authored-content referent freeze
+- 已新增 PM 收口文档：
+  - `docs/pm/V2_PHASE3_THIRDLINE_CHECKPOINT_MEMO.md`
+- 已更新：
+  - `docs/pm/README.md`
+
+### 2026-04-07 v2 phase-3 第四主线 checkpoint 正式收口
+- 已收到并完成 phase-3 第四主线的 PM 收口。
+- PM 已正式确认：
+  - phase-3 第四主线已完成阶段性收口
+  - 当前正式冻结的是 `user-authored oracle / stimulus authored-content referent freeze` 第四主线能力集合
+  - 当前不继续扩大 public MCP surface
+  - 当前不继续扩大 referent / provenance 的 public/schema freeze 面
+- phase-3 第四主线当前正式完成的能力集合包括：
+  - authored-content referent freeze 架构边界冻结
+  - adapter 侧最小 referent normalization 结果模型
+  - orchestration 对 referent freeze 的正式消费
+  - referent-aware 的多 testbench / oracle / stimulus 最小稳定策略
+  - public schema review，并确认本轮不扩大 public schema
+- 当前继续保持 semantic-freeze：
+  - `expected_behavior_ref`
+  - `stimulus_mapping_ref`
+- 当前继续保持 companion / internal：
+  - `referent_kind`
+  - `referent_origin`
+  - `referent_scope`
+  - `referent_surface_refs`
+  - `referent_reuse_mode`
+  - `referent_stability`
+  - `referent_basis_ref`
+  - `referent_gap_codes`
+  - `referent_refs`
+  - `authored_content_referents`
+  - `authored_content_referents_by_ref`
+  - `oracle_referent_ref`
+  - `stimulus_referent_ref`
+  - referent derivation / normalization trace
+  - referent merge / ranking provenance
+  - file-format-specific referent metadata
+- PM 当前建议的下一条 phase-3 主线：
+  - authored-content refs public referent freeze review
+- 已新增 PM 收口文档：
+  - `docs/pm/V2_PHASE3_FOURTHLINE_CHECKPOINT_MEMO.md`
+- 已更新：
+  - `docs/pm/README.md`
+
+### 2026-04-07 v2 phase-3 第五主线 checkpoint 正式收口
+- 已收到并完成 phase-3 第五主线的 PM 收口。
+- PM 已正式确认：
+  - phase-3 第五主线已完成阶段性收口
+  - 当前正式冻结的是 `authored-content refs public referent freeze review` 第五主线能力集合
+  - 当前不继续扩大 public MCP surface
+  - 当前不继续扩大 authored-content ref / referent provenance 的 public/schema freeze 面
+- phase-3 第五主线当前正式完成的能力集合包括：
+  - public referent freeze review 架构边界冻结
+  - `expected_behavior_ref` / `stimulus_mapping_ref` 脱离 semantic-freeze 的准入条件冻结
+  - future explicit public schema execution 的最小候选子集冻结
+- 当前继续保持 semantic-freeze：
+  - `expected_behavior_ref`
+  - `stimulus_mapping_ref`
+- 当前继续保持 companion / internal：
+  - `referent_origin`
+  - `referent_basis_ref`
+  - `referent_gap_codes`
+  - referent provenance 的细粒度公开路径
+  - normalization / merge / ranking trace
+  - parser / adapter diagnostics
+  - file-format-specific referent metadata
+- 当前已冻结为下一步 explicit public schema execution 唯一候选子集：
+  - `referent_scope`
+  - `referent_reuse_mode`
+  - `referent_stability`
+- PM 当前建议的下一条 phase-3 主线：
+  - authored-content refs candidate subset explicit public schema execution
+- 已新增 PM 收口文档：
+  - `docs/pm/V2_PHASE3_FIFTHLINE_CHECKPOINT_MEMO.md`
+- 已更新：
+  - `docs/pm/README.md`
+
+### 2026-04-07 v2 phase-3 第六主线 checkpoint 正式收口
+- 已收到并完成 phase-3 第六主线的 PM 收口。
+- PM 已正式确认：
+  - phase-3 第六主线已完成阶段性收口
+  - 当前正式冻结的是 `authored-content refs candidate subset explicit public schema execution` 第六主线能力集合
+  - 当前不继续扩大 public MCP surface
+  - 当前不继续扩大 authored-content ref / referent provenance 的 public/schema freeze 面
+- phase-3 第六主线当前正式完成的能力集合包括：
+  - authored-content refs 候选子集的最小 explicit public schema 落地
+  - `expected_behavior_ref` / `stimulus_mapping_ref` 继续保持 semantic-freeze 的边界确认
+  - `referent_origin` / `referent_basis_ref` / `referent_gap_codes` 继续保持 companion / internal 的边界确认
+- 当前已正式进入 public schema：
+  - `referent_scope`
+  - `referent_reuse_mode`
+  - `referent_stability`
+- 当前继续保持 semantic-freeze：
+  - `expected_behavior_ref`
+  - `stimulus_mapping_ref`
+- 当前继续保持 companion / internal：
+  - `referent_origin`
+  - `referent_basis_ref`
+  - `referent_gap_codes`
+  - referent provenance 的细粒度公开路径
+  - normalization / merge / ranking trace
+  - parser / adapter diagnostics
+  - file-format-specific referent metadata
+- PM 当前建议的下一条 phase-3 主线：
+  - authored-content referent candidate subset value-set / presence-rule freeze
+- 已新增 PM 收口文档：
+  - `docs/pm/V2_PHASE3_SIXTHLINE_CHECKPOINT_MEMO.md`
+- 已更新：
+  - `docs/pm/README.md`
+
+### 2026-04-07 v2 phase-3 第七主线 checkpoint 正式收口
+- 已收到并完成 phase-3 第七主线的 PM 收口。
+- PM 已正式确认：
+  - phase-3 第七主线已完成阶段性收口
+  - 当前正式冻结的是 `authored-content referent candidate subset value-set / presence-rule freeze` 第七主线能力集合
+  - 当前不继续扩大 public MCP surface
+  - 当前不继续扩大 authored-content ref / referent provenance 的 public/schema freeze 面
+- phase-3 第七主线当前正式完成的能力集合包括：
+  - `referent_scope` / `referent_reuse_mode` / `referent_stability` 的 value-set freeze 落地
+  - 这三个字段继续保持 optional 的 presence-rule 边界确认
+  - `expected_behavior_ref` / `stimulus_mapping_ref` 继续保持 semantic-freeze 的边界确认
+  - `referent_origin` / `referent_basis_ref` / `referent_gap_codes` 继续保持 companion / internal 的边界确认
+- 当前已正式进入 public schema 且完成 value-set freeze：
+  - `referent_scope`
+  - `referent_reuse_mode`
+  - `referent_stability`
+- 当前继续保持 semantic-freeze：
+  - `expected_behavior_ref`
+  - `stimulus_mapping_ref`
+- 当前继续保持 companion / internal：
+  - `referent_origin`
+  - `referent_basis_ref`
+  - `referent_gap_codes`
+  - referent provenance 的细粒度公开路径
+  - normalization / merge / ranking trace
+  - parser / adapter diagnostics
+  - file-format-specific referent metadata
+- PM 当前建议的下一条 phase-3 主线：
+  - authored-content referent candidate subset event-type-specific presence-rule freeze
+- 已新增 PM 收口文档：
+  - `docs/pm/V2_PHASE3_SEVENTHLINE_CHECKPOINT_MEMO.md`
+- 已更新：
+  - `docs/pm/README.md`
+
+### 2026-04-07 v2 整体正式收口
+- 已收到并完成 v2 phase-3 第八主线的实现结果复核。
+- PM 已正式确认：
+  - `v2` 已整体完成
+  - 当前已达到可收口、可冻结、可进入发布准备与后续维护阶段的状态
+- v2 当前正式完成范围包括：
+  - v2 phase-1 public workflow 方法面冻结
+  - v2 phase-2 capability checkpoint 冻结
+  - v2 phase-3 从 topology-aware proof 到 contract / semantic / referent，再到 public schema 值域与 event-type-specific presence freeze 的完整收敛链条
+- 当前已正式进入 public schema 的关键字段包括：
+  - `coverage_scope`
+  - `coverage_assessment_ref`
+  - `used_testbench_ref`
+  - `trigger_kind`
+  - `follow_up_class`
+  - `trigger_ref`
+  - `referent_scope`
+  - `referent_reuse_mode`
+  - `referent_stability`
+- 当前继续保持 semantic-freeze：
+  - `expected_behavior_ref`
+  - `stimulus_mapping_ref`
+- 当前继续保持 companion / internal：
+  - `referent_origin`
+  - `referent_basis_ref`
+  - `referent_gap_codes`
+  - 以及更细粒度 contract / semantic / referent provenance
+- 上述未公开部分正式转入 post-v2 backlog，不阻塞 v2 完成判定。
+- 已新增 PM 收口文档：
+  - `docs/pm/V2_FINAL_COMPLETION_MEMO.md`
+- 已更新：
+  - `docs/pm/README.md`

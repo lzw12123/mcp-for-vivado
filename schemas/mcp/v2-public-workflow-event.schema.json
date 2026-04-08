@@ -1,0 +1,345 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/mcp/v2-public-workflow-event.schema.json",
+  "title": "V2 Public Workflow Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "workflow_id",
+    "sequence",
+    "timestamp",
+    "event_type",
+    "workflow_state",
+    "iteration_id",
+    "task_id",
+    "summary",
+    "refs",
+    "details",
+    "extensions"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workflow_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "workflow_started",
+        "iteration_started",
+        "parameter_inference_completed",
+        "action_proposed",
+        "requires_confirmation",
+        "requires_user_input",
+        "execution_dispatched",
+        "evidence_ingested",
+        "context_updated",
+        "workflow_blocked",
+        "workflow_completed",
+        "workflow_failed",
+        "workflow_canceled"
+      ]
+    },
+    "workflow_state": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "running",
+        "waiting_for_input",
+        "waiting_for_confirmation",
+        "blocked",
+        "succeeded",
+        "failed",
+        "canceled"
+      ]
+    },
+    "iteration_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "task_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "refs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parameter_inference_ref",
+        "action_proposal_ref",
+        "confirmation_id",
+        "delta_refs",
+        "evidence_refs"
+      ],
+      "properties": {
+        "parameter_inference_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "action_proposal_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confirmation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "delta_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "details": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target_domain",
+        "control_action",
+        "visible_steps",
+        "missing_inputs",
+        "blocked_reason_code"
+      ],
+      "properties": {
+        "target_domain": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "control_action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "visible_steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "missing_inputs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "blocked_reason_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "transition": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "coverage_scope": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "coverage_assessment_ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "used_testbench_ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "trigger_kind": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "follow_up_class": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "trigger_ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "referent_scope": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "unit",
+                "integration",
+                "system",
+                null
+              ]
+            },
+            "referent_reuse_mode": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "direct_reuse",
+                "proof_pinned_reuse",
+                "candidate_reuse",
+                "compatibility_reuse",
+                null
+              ]
+            },
+            "referent_stability": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "stable",
+                "conservative",
+                "ambiguous",
+                "invalid",
+                null
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "action_proposed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "extensions": {
+            "required": [
+              "transition"
+            ],
+            "properties": {
+              "transition": {
+                "required": [
+                  "referent_scope",
+                  "referent_reuse_mode",
+                  "referent_stability"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "requires_confirmation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "extensions": {
+            "required": [
+              "transition"
+            ],
+            "properties": {
+              "transition": {
+                "required": [
+                  "referent_scope",
+                  "referent_reuse_mode",
+                  "referent_stability"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "requires_user_input"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "extensions": {
+            "required": [
+              "transition"
+            ],
+            "properties": {
+              "transition": {
+                "required": [
+                  "referent_scope",
+                  "referent_reuse_mode",
+                  "referent_stability"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

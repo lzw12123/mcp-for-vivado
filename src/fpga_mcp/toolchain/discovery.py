@@ -115,6 +115,12 @@ class VivadoToolchainDiscovery:
             return self._candidate_from_executable(hint, platform)
 
         executable_name = "vivado.bat" if platform is SupportedPlatform.WINDOWS else "vivado"
+        if hint.name.lower() == "bin":
+            bin_executable = hint / executable_name
+            if bin_executable.exists():
+                candidate = self._make_candidate(hint.parent, platform)
+                return [candidate] if candidate else []
+
         direct_executable = hint / "bin" / executable_name
         if direct_executable.exists():
             candidate = self._make_candidate(hint, platform)

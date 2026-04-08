@@ -16,7 +16,16 @@ _PATTERN_RULES: list[tuple[re.Pattern[str], dict[str, object]]] = [
         },
     ),
     (
-        re.compile(r"(license checkout failed|flexnet licensing error|common 17-69)", re.I),
+        re.compile(r"(needs to be reset before launching|reset using the Tcl command 'reset_run')", re.I),
+        {
+            "code": "VIVADO_RUN_RESET_REQUIRED",
+            "category": ErrorCategory.EXECUTION,
+            "message": "Vivado run must be reset before relaunching.",
+            "retryable": True,
+        },
+    ),
+    (
+        re.compile(r"(license checkout failed|flexnet licensing error)", re.I),
         {
             "code": "VIVADO_LICENSE_UNAVAILABLE",
             "category": ErrorCategory.ENVIRONMENT,

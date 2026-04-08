@@ -54,3 +54,34 @@
   - 工具链适配工程师
   - Vivado GUI 会话工程师
 
+### 2026-03-19 PM 验收结论
+- 当前状态：`closed`
+- 验收结果：已通过
+- 本轮完成范围：
+  - 修复 `src/fpga_mcp/session/manager.py` 中阻断导入的 `SyntaxError`，恢复测试与真实 GUI 复验能力
+  - 优化 `src/fpga_mcp/toolchain/vivado_adapter.py` 的 `SESSION_SCRIPT` 工程复用逻辑
+  - 优化 GUI visible-step 导航前的工程匹配检查，优先复用当前 project 上下文
+  - 补齐 `close_project` 后 session 快照清理，清空 `project_path`、`last_visible_step`、`last_target_context`
+  - `open_project`、`add_sources`、`add_constraints`、`remove_project_reference`、`run_synthesis`、`run_implementation`、`generate_bitstream` 不再在同一 session / 同一 project / session 健康时无条件执行 `close_project -> open_project`
+  - `close_project` 不再为执行关闭动作先 reopen 工程
+- 仍允许强制 reopen 的场景：
+  - 当前 project 查询失败
+  - 当前未打开任何 project
+  - 当前 project 与目标 project 不匹配
+  - GUI 状态不可恢复
+- 验证记录：
+  - `python -m py_compile src/fpga_mcp/session/manager.py`
+  - `$env:PYTHONPATH='src'; python -c "from fpga_mcp.session.manager import InMemoryVivadoSessionManager; from fpga_mcp.mcp.server import FpgaMcpServer; print('import_ok')"`
+  - `$env:PYTHONPATH='src'; python -m unittest tests.test_toolchain_adapter -v`
+  - `$env:PYTHONPATH='src'; python -m unittest tests.test_vivado_session_manager tests.test_mcp_server -v`
+  - `$env:PYTHONPATH='src'; python -m unittest discover -s tests -v`
+  - `python scripts/opt_001_gui_switching_validation.py`
+  - `python scripts/stage_g_gui_smoke.py`
+  - 真实 GUI 复验与 smoke 结果文件：
+    - `.tmp_phase_e_gui_validation/84738aab/stage_g_gui_smoke_results.json`
+    - `.tmp_phase_e_gui_validation/85690bb7/opt_001_gui_switching_results.json`
+    - `.tmp_phase_e_gui_validation/3b8ac048/stage_g_gui_smoke_results.json`
+- 备注：
+  - adapter 层引起的“同一工程先关再开”的主抖动已消除
+  - 6 个 mandatory visible step 的 GUI 体验已完成实机复验并确认改善
+  - 仍可能存在切换到具体设计视图或报告视图时的必要 GUI 导航动作，但不再属于本优化项定义的问题

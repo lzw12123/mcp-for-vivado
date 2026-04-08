@@ -137,6 +137,12 @@ GUI 模式约束：
 - `bram_36`
 - `bram_18`
 
+`utilization_summary` parser 兼容范围：
+
+- 旧版四列格式：`| Name | Used | Available | Util% |`
+- Vivado 2025.2 真实六列表格：`| Name | Used | Fixed | Prohibited | Available | Util% |`
+- `Util%` 支持解析真实报表中的 `<0.01`
+
 机器可读 schema：
 
 - [timing-summary.schema.json](/D:/ai_playgraund/vivado_mcp/schemas/toolchain/timing-summary.schema.json)

@@ -595,6 +595,109 @@ proc fpga_mcp_try_commands {commands} {
     }
     return [list 0 [join $errors " | "]]
 }
+proc fpga_mcp_current_project_path {} {
+    if {[catch {current_project} fpga_mcp_current_project] || $fpga_mcp_current_project eq ""} {
+        return ""
+    }
+    set fpga_mcp_current_dir ""
+    catch {set fpga_mcp_current_dir [get_property DIRECTORY $fpga_mcp_current_project]}
+    set fpga_mcp_current_name ""
+    catch {set fpga_mcp_current_name [get_property NAME $fpga_mcp_current_project]}
+    if {$fpga_mcp_current_dir eq "" || $fpga_mcp_current_name eq ""} {
+        return ""
+    }
+    return [file normalize [file join $fpga_mcp_current_dir "${fpga_mcp_current_name}.xpr"]]
+}
+proc fpga_mcp_ensure_project_open {project_path} {
+    if {$project_path eq ""} {
+        return
+    }
+    set fpga_mcp_target_project_path [file normalize $project_path]
+    set fpga_mcp_current_project_path [fpga_mcp_current_project_path]
+    if {$fpga_mcp_current_project_path ne "" && [string equal -nocase $fpga_mcp_current_project_path $fpga_mcp_target_project_path]} {
+        return
+    }
+    catch {close_project}
+    if {[catch {open_project $project_path} fpga_mcp_open_error]} {
+        error "open_project $project_path => $fpga_mcp_open_error"
+    }
+}
+proc fpga_mcp_resolve_bd_design {selector} {
+    if {$selector eq ""} {
+        set fpga_mcp_bd_files [get_files -quiet *.bd]
+        if {[llength $fpga_mcp_bd_files] == 0} {
+            error "No Block Design file is available in the current project."
+        }
+        return [lindex $fpga_mcp_bd_files 0]
+    }
+    if {[file exists $selector]} {
+        return $selector
+    }
+    set fpga_mcp_bd_matches [get_files -quiet $selector]
+    if {[llength $fpga_mcp_bd_matches] == 0} {
+        set fpga_mcp_bd_matches [get_files -quiet "*$selector*"]
+    }
+    if {[llength $fpga_mcp_bd_matches] == 0} {
+        error "Cannot resolve Block Design target: $selector"
+    }
+    return [lindex $fpga_mcp_bd_matches 0]
+}
+proc fpga_mcp_safe_prop {prop obj} {
+    set value ""
+    catch {set value [get_property $prop $obj]}
+    return $value
+}
+proc fpga_mcp_select_hw_device {{part_hint "xc7z020"}} {
+    set fpga_mcp_hw_devices {}
+    catch {set fpga_mcp_hw_devices [get_hw_devices]}
+    if {[llength $fpga_mcp_hw_devices] == 0} {
+        error "No hardware devices are available in Hardware Manager."
+    }
+
+    set fpga_mcp_part_match ""
+    set fpga_mcp_fpga_fallback ""
+    foreach fpga_mcp_device $fpga_mcp_hw_devices {
+        set fpga_mcp_part [string tolower [fpga_mcp_safe_prop PART $fpga_mcp_device]]
+        set fpga_mcp_name [string tolower [fpga_mcp_safe_prop NAME $fpga_mcp_device]]
+        if {$part_hint ne "" && $fpga_mcp_part eq [string tolower $part_hint]} {
+            set fpga_mcp_part_match $fpga_mcp_device
+            break
+        }
+        if {$fpga_mcp_fpga_fallback eq "" && $fpga_mcp_part ne "" && ![string match "*arm_dap*" $fpga_mcp_name]} {
+            set fpga_mcp_fpga_fallback $fpga_mcp_device
+        }
+    }
+    if {$fpga_mcp_part_match ne ""} {
+        return $fpga_mcp_part_match
+    }
+    if {$fpga_mcp_fpga_fallback ne ""} {
+        return $fpga_mcp_fpga_fallback
+    }
+    error "Unable to resolve an FPGA hardware device from the current target."
+}
+proc fpga_mcp_ensure_hw_context {} {
+    global fpga_mcp_active_hw_device
+    catch {open_hw_manager}
+    catch {connect_hw_server}
+    catch {open_hw_target}
+    set fpga_mcp_active_hw_device [fpga_mcp_select_hw_device]
+    catch {current_hw_device $fpga_mcp_active_hw_device}
+    catch {refresh_hw_device $fpga_mcp_active_hw_device}
+    return $fpga_mcp_active_hw_device
+}
+proc fpga_mcp_resolve_hw_ila {selector} {
+    set fpga_mcp_hw_ilas {}
+    if {$selector ne ""} {
+        catch {set fpga_mcp_hw_ilas [get_hw_ilas $selector]}
+    }
+    if {[llength $fpga_mcp_hw_ilas] == 0} {
+        catch {set fpga_mcp_hw_ilas [get_hw_ilas]}
+    }
+    if {[llength $fpga_mcp_hw_ilas] == 0} {
+        error "No hardware ILA cores are available."
+    }
+    return [lindex $fpga_mcp_hw_ilas 0]
+}
 """
 
     def finish(value: str) -> str:
@@ -619,9 +722,10 @@ if {{![lindex $fpga_mcp_result 0]}} {{
         fileset = "sources_1" if step is VisibleStep.SOURCES_UPDATED else "constrs_1"
         if not target_file:
             raise ValueError(f"{step.value} requires file_paths")
+        quoted_project_path = _quote(project_path or "")
         body = f"""
-if {{{_quote(project_path or "")} ne {{}}}} {{
-    catch {{open_project {_quote(project_path or "")}}}
+if {{{quoted_project_path} ne {{}}}} {{
+    fpga_mcp_ensure_project_open {quoted_project_path}
 }}
 set fpga_mcp_target {_quote(target_file)}
 set fpga_mcp_result [fpga_mcp_try_commands [list \
@@ -635,41 +739,157 @@ if {{![lindex $fpga_mcp_result 0]}} {{
 """
         return helpers + body
 
-    if step is VisibleStep.SYNTHESIS_COMPLETED:
-        body = """
+    if step is VisibleStep.BLOCK_DESIGN_OPENED:
+        quoted_project_path = _quote(project_path or "")
+        bd_target = file_paths[-1] if file_paths else ""
+        quoted_bd_target = _quote(bd_target)
+        body = f"""
+if {{{quoted_project_path} ne {{}}}} {{
+    fpga_mcp_ensure_project_open {quoted_project_path}
+}}
+set fpga_mcp_bd_target {quoted_bd_target}
+set fpga_mcp_bd_design [fpga_mcp_resolve_bd_design $fpga_mcp_bd_target]
 set fpga_mcp_result [fpga_mcp_try_commands [list \
-    [list open_run synth_1] \
-    [list open_synth_design]]]
-if {![lindex $fpga_mcp_result 0]} {
-    error "Failed to display synthesized design context: [lindex $fpga_mcp_result 1]"
-}
-catch {open_synth_design}
-""" + finish("synthesis_completed") + "\n"
+    [list open_bd_design $fpga_mcp_bd_design] \
+    [list open_files $fpga_mcp_bd_design]]]
+if {{![lindex $fpga_mcp_result 0]}} {{
+    error "Failed to display Block Design context: [lindex $fpga_mcp_result 1]"
+}}
+{finish("block_design_opened")}
+"""
+        return helpers + body
+
+    if step is VisibleStep.SIMULATION_RESULT_OPENED:
+        quoted_project_path = _quote(project_path or "")
+        simulation_target = file_paths[-1] if file_paths else ""
+        quoted_simulation_target = _quote(simulation_target)
+        body = f"""
+if {{{quoted_project_path} ne {{}}}} {{
+    fpga_mcp_ensure_project_open {quoted_project_path}
+}}
+set fpga_mcp_simulation_target {quoted_simulation_target}
+set fpga_mcp_commands [list]
+if {{$fpga_mcp_simulation_target ne ""}} {{
+    lappend fpga_mcp_commands [list open_wave_config $fpga_mcp_simulation_target]
+    lappend fpga_mcp_commands [list open_wave_database $fpga_mcp_simulation_target]
+}}
+lappend fpga_mcp_commands [list launch_simulation -simset sim_1]
+lappend fpga_mcp_commands [list launch_simulation]
+set fpga_mcp_result [fpga_mcp_try_commands $fpga_mcp_commands]
+if {{![lindex $fpga_mcp_result 0]}} {{
+    error "Failed to display simulation result context: [lindex $fpga_mcp_result 1]"
+}}
+{finish("simulation_result_opened")}
+"""
+        return helpers + body
+
+    if step is VisibleStep.SYNTHESIS_COMPLETED:
+        quoted_project_path = _quote(project_path or "")
+        body = (
+            f"if {{{quoted_project_path} ne {{}}}} {{\n"
+            f"    fpga_mcp_ensure_project_open {quoted_project_path}\n"
+            "}\n"
+            "set fpga_mcp_result [fpga_mcp_try_commands [list \\\n"
+            "    [list open_run synth_1] \\\n"
+            "    [list open_synth_design]]]\n"
+            "if {![lindex $fpga_mcp_result 0]} {\n"
+            "    error \"Failed to display synthesized design context: [lindex $fpga_mcp_result 1]\"\n"
+            "}\n"
+            "catch {open_synth_design}\n"
+            + finish("synthesis_completed")
+            + "\n"
+        )
         return helpers + body
 
     if step is VisibleStep.IMPLEMENTATION_COMPLETED:
-        body = """
-set fpga_mcp_result [fpga_mcp_try_commands [list \
-    [list open_run impl_1] \
-    [list open_impl_design]]]
-if {![lindex $fpga_mcp_result 0]} {
-    error "Failed to display implemented design context: [lindex $fpga_mcp_result 1]"
-}
-catch {open_impl_design}
-""" + finish("implementation_completed") + "\n"
+        quoted_project_path = _quote(project_path or "")
+        body = (
+            f"if {{{quoted_project_path} ne {{}}}} {{\n"
+            f"    fpga_mcp_ensure_project_open {quoted_project_path}\n"
+            "}\n"
+            "set fpga_mcp_result [fpga_mcp_try_commands [list \\\n"
+            "    [list open_run impl_1] \\\n"
+            "    [list open_impl_design]]]\n"
+            "if {![lindex $fpga_mcp_result 0]} {\n"
+            "    error \"Failed to display implemented design context: [lindex $fpga_mcp_result 1]\"\n"
+            "}\n"
+            "catch {open_impl_design}\n"
+            + finish("implementation_completed")
+            + "\n"
+        )
+        return helpers + body
+
+    if step is VisibleStep.BITSTREAM_COMPLETED:
+        quoted_project_path = _quote(project_path or "")
+        body = (
+            f"if {{{quoted_project_path} ne {{}}}} {{\n"
+            f"    fpga_mcp_ensure_project_open {quoted_project_path}\n"
+            "}\n"
+            "set fpga_mcp_result [fpga_mcp_try_commands [list \\\n"
+            "    [list open_run impl_1] \\\n"
+            "    [list open_impl_design]]]\n"
+            "if {![lindex $fpga_mcp_result 0]} {\n"
+            "    error \"Failed to display bitstream generation context: [lindex $fpga_mcp_result 1]\"\n"
+            "}\n"
+            "catch {open_impl_design}\n"
+            + finish("bitstream_completed")
+            + "\n"
+        )
         return helpers + body
 
     if step is VisibleStep.TIMING_REPORT_OPENED:
-        body = """
-catch {open_run impl_1}
-catch {open_impl_design}
+        quoted_project_path = _quote(project_path or "")
+        body = (
+            f"if {{{quoted_project_path} ne {{}}}} {{\n"
+            f"    fpga_mcp_ensure_project_open {quoted_project_path}\n"
+            "}\n"
+            "catch {open_run impl_1}\n"
+            "catch {open_impl_design}\n"
+            "set fpga_mcp_result [fpga_mcp_try_commands [list \\\n"
+            "    [list report_timing_summary -name FPGA_MCP_TIMING_SUMMARY] \\\n"
+            "    [list report_timing_summary]]]\n"
+            "if {![lindex $fpga_mcp_result 0]} {\n"
+            "    error \"Failed to display timing report context: [lindex $fpga_mcp_result 1]\"\n"
+            "}\n"
+            + finish("timing_report_opened")
+            + "\n"
+        )
+        return helpers + body
+
+    if step is VisibleStep.ILA_CONFIG_OPENED:
+        ila_selector = file_paths[-1] if file_paths else ""
+        quoted_ila_selector = _quote(ila_selector)
+        body = f"""
+fpga_mcp_ensure_hw_context
+set fpga_mcp_ila_selector {quoted_ila_selector}
+set fpga_mcp_hw_ila [fpga_mcp_resolve_hw_ila $fpga_mcp_ila_selector]
 set fpga_mcp_result [fpga_mcp_try_commands [list \
-    [list report_timing_summary -name FPGA_MCP_TIMING_SUMMARY] \
-    [list report_timing_summary]]]
-if {![lindex $fpga_mcp_result 0]} {
-    error "Failed to display timing report context: [lindex $fpga_mcp_result 1]"
-}
-""" + finish("timing_report_opened") + "\n"
+    [list refresh_hw_ila $fpga_mcp_hw_ila] \
+    [list get_property CELL_NAME $fpga_mcp_hw_ila]]]
+if {{![lindex $fpga_mcp_result 0]}} {{
+    error "Failed to display ILA configuration context: [lindex $fpga_mcp_result 1]"
+}}
+{finish("ila_config_opened")}
+"""
+        return helpers + body
+
+    if step is VisibleStep.ILA_CAPTURE_OPENED:
+        ila_selector = file_paths[-1] if file_paths else ""
+        quoted_ila_selector = _quote(ila_selector)
+        body = f"""
+fpga_mcp_ensure_hw_context
+set fpga_mcp_ila_selector {quoted_ila_selector}
+set fpga_mcp_hw_ila [fpga_mcp_resolve_hw_ila $fpga_mcp_ila_selector]
+set fpga_mcp_result [fpga_mcp_try_commands [list \
+    [list refresh_hw_device $fpga_mcp_active_hw_device] \
+    [list refresh_hw_ila $fpga_mcp_hw_ila] \
+    [list upload_hw_ila_data $fpga_mcp_hw_ila]]]
+if {{![lindex $fpga_mcp_result 0]}} {{
+    error "Failed to display ILA capture context: [lindex $fpga_mcp_result 1]"
+}}
+catch {{display_hw_ila_data [lindex $fpga_mcp_result 1]}}
+{finish("ila_capture_opened")}
+"""
         return helpers + body
 
     raise ValueError(f"Unsupported navigation script step: {step.value}")

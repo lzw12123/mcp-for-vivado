@@ -11,3 +11,16 @@ build/
 *.egg-info/
 .tmp_tests/
 .tmp_phase_e_gui_validation/
+.tmp*/
+.Xil/
+.fpga_mcp/
+build_tmp/
+build_verify/
+sim2ila_*/
+release/
+scratch/reports/
+scratch/scripts/__pycache__/
+examples/**/__pycache__/
+vivado*.jou
+vivado*.log
+dfx_runtime.txt

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/mcp/v2-public-result-envelope.schema.json",
+  "title": "V2 Public Result Envelope",
+  "type": "object",
+  "required": ["status", "stability", "result"],
+  "properties": {
+    "status": {
+      "const": "ok"
+    },
+    "stability": {
+      "const": "public"
+    },
+    "result": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

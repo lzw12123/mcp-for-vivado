@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/mcp/v2-public-workflow-envelope.schema.json",
+  "title": "V2 Public Workflow Envelope",
+  "type": "object",
+  "required": [
+    "status",
+    "stability",
+    "workflow_id",
+    "workflow",
+    "pending_confirmation",
+    "pending_user_input"
+  ],
+  "properties": {
+    "status": {
+      "enum": ["ok", "accepted"]
+    },
+    "stability": {
+      "const": "public"
+    },
+    "workflow_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workflow": {
+      "type": "object"
+    },
+    "context": {
+      "type": "object"
+    },
+    "pending_confirmation": {},
+    "pending_user_input": {}
+  },
+  "additionalProperties": false
+}

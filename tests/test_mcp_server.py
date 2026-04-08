@@ -72,7 +72,22 @@ class FakeSessionRunner:
                 current_constraints = [path for path in current_constraints if path not in new_paths]
             _write_project(project_path, part="xc7z020clg400-1", top="top", sources=current_sources, constraints=current_constraints)
 
-        if action.operation in {"run_synthesis", "run_implementation"}:
+        if action.operation == "configure_debug_ila":
+            return CommandExecution(
+                success=True,
+                return_code=0,
+                stdout="\n".join(
+                    [
+                        "FPGA_MCP_ILA_PROBE:led0",
+                        "FPGA_MCP_ILA_PROBE:led1",
+                        "FPGA_MCP_ILA_PROBE:led2",
+                        "FPGA_MCP_CONFIGURE_DEBUG_ILA_DONE",
+                    ]
+                ),
+                stderr="",
+            )
+
+        if action.operation in {"run_synthesis", "run_implementation", "generate_bitstream"}:
             for report_path in context["report_paths"]:
                 report = Path(report_path)
                 report.parent.mkdir(parents=True, exist_ok=True)
@@ -88,6 +103,46 @@ class FakeSessionRunner:
                     )
                 else:
                     report.write_text("Run completed\n", encoding="utf-8")
+            for artifact_path in context.get("artifact_paths", []):
+                artifact = Path(artifact_path)
+                artifact.parent.mkdir(parents=True, exist_ok=True)
+                artifact.write_text("BIT\n", encoding="utf-8")
+                if artifact.suffix == ".bit":
+                    artifact.with_suffix(".ltx").write_text("LTX\n", encoding="utf-8")
+
+        if action.operation == "program_hardware_device":
+            return CommandExecution(
+                success=True,
+                return_code=0,
+                stdout="\n".join(
+                    [
+                        "FPGA_MCP_HW_TARGET:xilinx_tcf/Digilent/210203xxxxx",
+                        "FPGA_MCP_HW_DEVICE:xc7z020clg400-1",
+                        "FPGA_MCP_HW_ILA_COUNT:1",
+                        "FPGA_MCP_HW_ILA:u_ila_leds",
+                        "FPGA_MCP_PROGRAM_HARDWARE_DEVICE_DONE",
+                    ]
+                ),
+                stderr="",
+            )
+
+        if action.operation == "probe_hardware_device":
+            return CommandExecution(
+                success=True,
+                return_code=0,
+                stdout="\n".join(
+                    [
+                        "FPGA_MCP_HW_TARGET:xilinx_tcf/Digilent/210203xxxxx",
+                        "FPGA_MCP_HW_DEVICE:xc7z020clg400-1",
+                        "FPGA_MCP_PROGRAM_FILE:D:/repo/demo/demo.bit",
+                        "FPGA_MCP_PROBES_FILE:",
+                        "FPGA_MCP_HW_ILA_COUNT:1",
+                        "FPGA_MCP_HW_ILA:u_ila_leds",
+                        "FPGA_MCP_PROBE_HARDWARE_DEVICE_DONE",
+                    ]
+                ),
+                stderr="",
+            )
 
         return CommandExecution(success=True, return_code=0, stdout="ok", stderr="")
 
@@ -99,10 +154,27 @@ class McpServerTests(unittest.TestCase):
         self.root = self.base_tmp / f"mcp_{uuid4().hex[:8]}"
         self.root.mkdir(parents=True, exist_ok=True)
         self.project_path = self.root / "demo" / "top.xpr"
-        _write_project(self.project_path, part="xc7z020clg400-1", top="top", sources=[], constraints=[])
         self.source_path = self.root / "rtl" / "top.v"
         self.source_path.parent.mkdir(parents=True, exist_ok=True)
-        self.source_path.write_text("module top; endmodule\n", encoding="utf-8")
+        self.source_path.write_text(
+            "\n".join(
+                [
+                    "module top(",
+                    "    input wire clk,",
+                    "    output wire led0,",
+                    "    output wire led1,",
+                    "    output wire led2",
+                    ");",
+                    "assign led0 = clk;",
+                    "assign led1 = clk;",
+                    "assign led2 = clk;",
+                    "endmodule",
+                    "",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        _write_project(self.project_path, part="xc7z020clg400-1", top="top", sources=[str(self.source_path)], constraints=[])
 
         self.toolchains = [
             ToolchainCandidate(
@@ -201,6 +273,96 @@ class McpServerTests(unittest.TestCase):
         self.assertEqual(task["status"], "ok")
         self.assertIn("resources", task["result"]["result"]["outputs"]["data"])
 
+    def test_generate_bitstream_is_available_via_mcp(self) -> None:
+        server = self.make_server()
+        server.invoke("set_toolchain_binding", {"workspace_id": "ws_demo", "toolchain_id": "vivado_2025_2"})
+        server.invoke("open_project", {"workspace_id": "ws_demo", "project_path": str(self.project_path)})
+
+        bitstream = server.invoke("generate_bitstream", {"workspace_id": "ws_demo"})
+
+        self.assertEqual(bitstream["status"], "accepted")
+        self.assertEqual(bitstream["task"]["task_type"], "generate_bitstream")
+        task = server.invoke("get_task", {"task_id": bitstream["task_id"]})
+        self.assertEqual(task["status"], "ok")
+        self.assertEqual(task["result"]["result"]["visible_step_status"]["step"], "bitstream_completed")
+        self.assertTrue(task["result"]["result"]["outputs"]["artifact_paths"][0].endswith(".bit"))
+
+    def test_configure_debug_ila_is_available_via_mcp(self) -> None:
+        server = self.make_server()
+        server.invoke("set_toolchain_binding", {"workspace_id": "ws_demo", "toolchain_id": "vivado_2025_2"})
+        server.invoke("open_project", {"workspace_id": "ws_demo", "project_path": str(self.project_path)})
+
+        response = server.invoke(
+            "configure_debug_ila",
+            {
+                "workspace_id": "ws_demo",
+                "clock_port": "clk",
+                "probe_ports": ["led0", "led1", "led2"],
+            },
+        )
+
+        self.assertEqual(response["status"], "accepted")
+        task = server.invoke("get_task", {"task_id": response["task_id"]})
+        self.assertEqual(task["status"], "ok")
+        self.assertEqual(task["result"]["result"]["state"], "succeeded")
+        self.assertEqual(task["result"]["result"]["visible_step_status"]["step"], "project_opened")
+        self.assertEqual(task["result"]["result"]["outputs"]["data"]["probe_ports"], ["led0", "led1", "led2"])
+
+    def test_download_bitstream_is_available_via_mcp(self) -> None:
+        server = self.make_server()
+        server.invoke("set_toolchain_binding", {"workspace_id": "ws_demo", "toolchain_id": "vivado_2025_2"})
+        server.invoke("open_project", {"workspace_id": "ws_demo", "project_path": str(self.project_path)})
+        server.invoke("generate_bitstream", {"workspace_id": "ws_demo"})
+
+        download = server.invoke(
+            "download_bitstream",
+            {"workspace_id": "ws_demo", "hw_server_url": "127.0.0.1:3121"},
+        )
+
+        self.assertEqual(download["status"], "accepted")
+        self.assertEqual(download["task"]["task_type"], "download_bitstream")
+        task = server.invoke("get_task", {"task_id": download["task_id"]})
+        self.assertEqual(task["status"], "ok")
+        self.assertEqual(task["result"]["result"]["state"], "succeeded")
+        self.assertEqual(task["result"]["result"]["visible_step_status"]["step"], "project_opened")
+        self.assertEqual(task["result"]["result"]["outputs"]["data"]["device_part"], "xc7z020clg400-1")
+        self.assertTrue(task["result"]["result"]["outputs"]["data"]["ltx_path"].endswith(".ltx"))
+
+    def test_probe_hardware_is_available_via_mcp(self) -> None:
+        server = self.make_server()
+        server.invoke("set_toolchain_binding", {"workspace_id": "ws_demo", "toolchain_id": "vivado_2025_2"})
+        server.invoke("open_project", {"workspace_id": "ws_demo", "project_path": str(self.project_path)})
+
+        probe = server.invoke(
+            "probe_hardware",
+            {"workspace_id": "ws_demo", "hw_server_url": "127.0.0.1:3121"},
+        )
+
+        self.assertEqual(probe["status"], "accepted")
+        self.assertEqual(probe["task"]["task_type"], "probe_hardware")
+        task = server.invoke("get_task", {"task_id": probe["task_id"]})
+        self.assertEqual(task["status"], "ok")
+        self.assertEqual(task["result"]["result"]["state"], "succeeded")
+        self.assertEqual(task["result"]["result"]["outputs"]["data"]["program_file"], "D:/repo/demo/demo.bit")
+
+    def test_capture_ila_is_available_via_mcp(self) -> None:
+        server = self.make_server()
+        server.invoke("set_toolchain_binding", {"workspace_id": "ws_demo", "toolchain_id": "vivado_2025_2"})
+        server.invoke("open_project", {"workspace_id": "ws_demo", "project_path": str(self.project_path)})
+
+        capture = server.invoke(
+            "capture_ila",
+            {"workspace_id": "ws_demo", "hw_server_url": "127.0.0.1:3121"},
+        )
+
+        self.assertEqual(capture["status"], "accepted")
+        self.assertEqual(capture["task"]["task_type"], "capture_ila")
+        task = server.invoke("get_task", {"task_id": capture["task_id"]})
+        self.assertEqual(task["status"], "ok")
+        self.assertEqual(task["result"]["result"]["state"], "succeeded")
+        self.assertEqual(task["result"]["result"]["visible_step_status"]["step"], "ila_capture_opened")
+        self.assertEqual(task["result"]["result"]["outputs"]["data"]["selected_hw_ila"], "u_ila_leds")
+
     def test_close_project_clears_session_project_context(self) -> None:
         server = self.make_server()
         server.invoke("set_toolchain_binding", {"workspace_id": "ws_demo", "toolchain_id": "vivado_2025_2"})
@@ -217,6 +379,8 @@ class McpServerTests(unittest.TestCase):
         self.assertEqual(close_response["status"], "ok")
         self.assertEqual(snapshot["status"], "ok")
         self.assertIsNone(snapshot["result"]["session"]["project_path"])
+        self.assertIsNone(snapshot["result"]["session"]["last_visible_step"])
+        self.assertIsNone(snapshot["result"]["session"]["last_target_context"])
 
     def test_task_queries_and_cancel_are_available_via_mcp(self) -> None:
         server = self.make_server()

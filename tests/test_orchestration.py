@@ -85,7 +85,22 @@ class FakeSessionRunner:
             )
             return CommandExecution(success=True, return_code=0, stdout="ok", stderr="")
 
-        if action.operation in {"run_synthesis", "run_implementation"}:
+        if action.operation == "configure_debug_ila":
+            return CommandExecution(
+                success=True,
+                return_code=0,
+                stdout="\n".join(
+                    [
+                        "FPGA_MCP_ILA_PROBE:led0",
+                        "FPGA_MCP_ILA_PROBE:led1",
+                        "FPGA_MCP_ILA_PROBE:led2",
+                        "FPGA_MCP_CONFIGURE_DEBUG_ILA_DONE",
+                    ]
+                ),
+                stderr="",
+            )
+
+        if action.operation in {"run_synthesis", "run_implementation", "generate_bitstream"}:
             for report_path in context["report_paths"]:
                 report = Path(report_path)
                 report.parent.mkdir(parents=True, exist_ok=True)
@@ -101,7 +116,47 @@ class FakeSessionRunner:
                     )
                 else:
                     report.write_text("Run completed\n", encoding="utf-8")
+            for artifact_path in context.get("artifact_paths", []):
+                artifact = Path(artifact_path)
+                artifact.parent.mkdir(parents=True, exist_ok=True)
+                artifact.write_text("BIT\n", encoding="utf-8")
+                if artifact.suffix == ".bit":
+                    artifact.with_suffix(".ltx").write_text("LTX\n", encoding="utf-8")
             return CommandExecution(success=True, return_code=0, stdout="ok", stderr="")
+
+        if action.operation == "program_hardware_device":
+            return CommandExecution(
+                success=True,
+                return_code=0,
+                stdout="\n".join(
+                    [
+                        "FPGA_MCP_HW_TARGET:xilinx_tcf/Digilent/210203xxxxx",
+                        "FPGA_MCP_HW_DEVICE:xc7z020clg400-1",
+                        "FPGA_MCP_HW_ILA_COUNT:1",
+                        "FPGA_MCP_HW_ILA:u_ila_leds",
+                        "FPGA_MCP_PROGRAM_HARDWARE_DEVICE_DONE",
+                    ]
+                ),
+                stderr="",
+            )
+
+        if action.operation == "probe_hardware_device":
+            return CommandExecution(
+                success=True,
+                return_code=0,
+                stdout="\n".join(
+                    [
+                        "FPGA_MCP_HW_TARGET:xilinx_tcf/Digilent/210203xxxxx",
+                        "FPGA_MCP_HW_DEVICE:xc7z020clg400-1",
+                        "FPGA_MCP_PROGRAM_FILE:D:/repo/demo/demo.bit",
+                        "FPGA_MCP_PROBES_FILE:",
+                        "FPGA_MCP_HW_ILA_COUNT:1",
+                        "FPGA_MCP_HW_ILA:u_ila_leds",
+                        "FPGA_MCP_PROBE_HARDWARE_DEVICE_DONE",
+                    ]
+                ),
+                stderr="",
+            )
 
         return CommandExecution(success=True, return_code=0, stdout="ok", stderr="")
 
@@ -113,10 +168,27 @@ class OrchestrationTests(unittest.TestCase):
         self.root = self.base_tmp / f"orch_{uuid4().hex[:8]}"
         self.root.mkdir(parents=True, exist_ok=True)
         self.project_path = self.root / "demo" / "top.xpr"
-        _write_project(self.project_path, part="xc7z020clg400-1", top="top", sources=[], constraints=[])
         self.source_path = self.root / "rtl" / "top.v"
         self.source_path.parent.mkdir(parents=True, exist_ok=True)
-        self.source_path.write_text("module top; endmodule\n", encoding="utf-8")
+        self.source_path.write_text(
+            "\n".join(
+                [
+                    "module top(",
+                    "    input wire clk,",
+                    "    output wire led0,",
+                    "    output wire led1,",
+                    "    output wire led2",
+                    ");",
+                    "assign led0 = clk;",
+                    "assign led1 = clk;",
+                    "assign led2 = clk;",
+                    "endmodule",
+                    "",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        _write_project(self.project_path, part="xc7z020clg400-1", top="top", sources=[str(self.source_path)], constraints=[])
         self.constraint_path = self.root / "constraints" / "top.xdc"
         self.constraint_path.parent.mkdir(parents=True, exist_ok=True)
         self.constraint_path.write_text("create_clock -period 10 [get_ports clk]\n", encoding="utf-8")
@@ -232,6 +304,11 @@ class OrchestrationTests(unittest.TestCase):
             orchestrator.task_manager.get_result(impl_task)["visible_step_status"]["step"],
             "implementation_completed",
         )
+        bitstream_task = orchestrator.generate_bitstream("ws_demo")
+        self.assertEqual(
+            orchestrator.task_manager.get_result(bitstream_task)["visible_step_status"]["step"],
+            "bitstream_completed",
+        )
         self.assertEqual(
             orchestrator.task_manager.get_result(timing_task)["visible_step_status"]["step"],
             "timing_report_opened",
@@ -261,6 +338,74 @@ class OrchestrationTests(unittest.TestCase):
         self.assertIsNone(result["visible_step_status"])
         self.assertIn("resources", result["outputs"]["data"])
         self.assertIn("lut", result["outputs"]["data"]["resources"])
+
+    def test_generate_bitstream_completes_with_bitstream_visible_step(self) -> None:
+        orchestrator = self.make_orchestrator()
+        orchestrator.set_toolchain_binding("ws_demo", "vivado_2025_2")
+        orchestrator.open_project("ws_demo", str(self.project_path))
+        task_id = orchestrator.generate_bitstream("ws_demo")
+
+        result = orchestrator.task_manager.get_result(task_id)
+        self.assertEqual(result["state"], "succeeded")
+        self.assertEqual(result["visible_step_status"]["step"], "bitstream_completed")
+        self.assertTrue(result["outputs"]["artifact_paths"][0].endswith(".bit"))
+
+    def test_configure_debug_ila_restores_project_view(self) -> None:
+        orchestrator = self.make_orchestrator()
+        orchestrator.set_toolchain_binding("ws_demo", "vivado_2025_2")
+        orchestrator.open_project("ws_demo", str(self.project_path))
+
+        task_id = orchestrator.configure_debug_ila(
+            "ws_demo",
+            clock_port="clk",
+            probe_ports=["led0", "led1", "led2"],
+        )
+
+        result = orchestrator.task_manager.get_result(task_id)
+        self.assertEqual(result["state"], "succeeded")
+        self.assertEqual(result["task_type"], "configure_debug_ila")
+        self.assertEqual(result["visible_step_status"]["step"], "project_opened")
+        self.assertEqual(result["outputs"]["data"]["probe_ports"], ["led0", "led1", "led2"])
+
+    def test_download_bitstream_uses_default_bitstream_path_and_returns_hw_data(self) -> None:
+        orchestrator = self.make_orchestrator()
+        orchestrator.set_toolchain_binding("ws_demo", "vivado_2025_2")
+        orchestrator.open_project("ws_demo", str(self.project_path))
+        orchestrator.generate_bitstream("ws_demo")
+        task_id = orchestrator.download_bitstream("ws_demo", hw_server_url="127.0.0.1:3121")
+
+        result = orchestrator.task_manager.get_result(task_id)
+        self.assertEqual(result["state"], "succeeded")
+        self.assertEqual(result["task_type"], "download_bitstream")
+        self.assertEqual(result["visible_step_status"]["step"], "project_opened")
+        self.assertEqual(result["outputs"]["data"]["device_part"], "xc7z020clg400-1")
+        self.assertTrue(result["outputs"]["data"]["ltx_path"].endswith(".ltx"))
+        self.assertTrue(result["outputs"]["data"]["bitstream_path"].endswith(".bit"))
+
+    def test_probe_hardware_returns_programming_visibility(self) -> None:
+        orchestrator = self.make_orchestrator()
+        orchestrator.set_toolchain_binding("ws_demo", "vivado_2025_2")
+        orchestrator.open_project("ws_demo", str(self.project_path))
+        task_id = orchestrator.probe_hardware("ws_demo", hw_server_url="127.0.0.1:3121")
+
+        result = orchestrator.task_manager.get_result(task_id)
+        self.assertEqual(result["state"], "succeeded")
+        self.assertEqual(result["task_type"], "probe_hardware")
+        self.assertEqual(result["outputs"]["data"]["device_part"], "xc7z020clg400-1")
+        self.assertEqual(result["outputs"]["data"]["program_file"], "D:/repo/demo/demo.bit")
+
+    def test_capture_ila_opens_hardware_capture_view(self) -> None:
+        orchestrator = self.make_orchestrator()
+        orchestrator.set_toolchain_binding("ws_demo", "vivado_2025_2")
+        orchestrator.open_project("ws_demo", str(self.project_path))
+        task_id = orchestrator.capture_ila("ws_demo", hw_server_url="127.0.0.1:3121")
+
+        result = orchestrator.task_manager.get_result(task_id)
+        self.assertEqual(result["state"], "succeeded")
+        self.assertEqual(result["task_type"], "capture_ila")
+        self.assertEqual(result["visible_step_status"]["step"], "ila_capture_opened")
+        self.assertEqual(result["outputs"]["data"]["selected_hw_ila"], "u_ila_leds")
+        self.assertTrue(result["outputs"]["data"]["capture_uploaded"])
 
     def test_v1_runtime_code_does_not_expose_resume_with_selection(self) -> None:
         runtime_files = [

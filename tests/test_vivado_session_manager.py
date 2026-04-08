@@ -201,10 +201,12 @@ class SessionManagerTests(unittest.TestCase):
         self.assertEqual(session.state, VivadoSessionState.DEGRADED)
         self.assertEqual(session.health, VivadoSessionHealth.DEGRADED)
 
-    def test_reserved_step_has_mapping_but_returns_degraded(self) -> None:
+    def test_block_design_step_has_mapping_and_syncs(self) -> None:
+        server = FakeVivadoSocketServer()
+        self.addCleanup(server.close)
         manager = InMemoryVivadoSessionManager(
-            launcher=NoopVivadoGuiLauncher(),
-            driver=CallableVivadoGuiDriver(lambda *_args, **_kwargs: True),
+            launcher=SocketLauncher(server),
+            driver=TclSocketVivadoGuiDriver(),
         )
         acquire = manager.ensure_session(
             workspace_id="ws_demo",
@@ -219,10 +221,17 @@ class SessionManagerTests(unittest.TestCase):
         )
 
         route = resolve_visible_step_route(VisibleStep.BLOCK_DESIGN_OPENED, "2018.3")
-        result = manager.sync_visible_step(acquire.session.session_id, VisibleStep.BLOCK_DESIGN_OPENED)
-        self.assertFalse(route.implemented)
-        self.assertFalse(result.success)
-        self.assertTrue(result.degraded)
+        result = manager.sync_visible_step(
+            acquire.session.session_id,
+            VisibleStep.BLOCK_DESIGN_OPENED,
+            project_path="D:/repo/demo/top.xpr",
+            file_paths=["D:/repo/demo/design_1.bd"],
+        )
+        self.assertTrue(route.implemented)
+        self.assertTrue(result.success)
+        self.assertGreater(len(server.received_scripts), 0)
+        self.assertIn("open_bd_design", server.received_scripts[-1])
+        self.assertIn("design_1.bd", server.received_scripts[-1])
 
     def test_default_driver_sends_real_tcl_navigation_commands(self) -> None:
         server = FakeVivadoSocketServer()
@@ -252,8 +261,10 @@ class SessionManagerTests(unittest.TestCase):
 
         self.assertTrue(result.success)
         self.assertGreater(len(server.received_scripts), 0)
+        self.assertIn("fpga_mcp_ensure_project_open", server.received_scripts[-1])
         self.assertIn("open_files", server.received_scripts[-1])
         self.assertIn("top.v", server.received_scripts[-1])
+        self.assertNotIn("catch {open_project {D:/repo/demo/top.xpr}}", server.received_scripts[-1])
 
     def test_project_opened_navigation_does_not_reopen_project(self) -> None:
         server = FakeVivadoSocketServer()
@@ -282,8 +293,105 @@ class SessionManagerTests(unittest.TestCase):
 
         self.assertTrue(result.success)
         self.assertGreater(len(server.received_scripts), 0)
-        self.assertNotIn("open_project", server.received_scripts[-1])
+        self.assertNotIn("fpga_mcp_ensure_project_open {D:/repo/demo/top.xpr}", server.received_scripts[-1])
         self.assertIn("current_project", server.received_scripts[-1])
+
+    def test_simulation_result_navigation_prefers_project_reuse_and_launch(self) -> None:
+        server = FakeVivadoSocketServer()
+        self.addCleanup(server.close)
+        manager = InMemoryVivadoSessionManager(
+            launcher=SocketLauncher(server),
+            driver=TclSocketVivadoGuiDriver(),
+        )
+        acquire = manager.ensure_session(
+            workspace_id="ws_demo",
+            toolchain_id="vivado_2025_2",
+            tool_name="Vivado",
+            version="2025.2",
+            install_path="C:/Xilinx/Vivado/2025.2",
+            executable_path="C:/Xilinx/Vivado/2025.2/bin/vivado.bat",
+            platform="windows",
+            project_path="D:/repo/demo/top.xpr",
+            lease_owner_task_id="task_sim",
+        )
+
+        result = manager.sync_visible_step(
+            acquire.session.session_id,
+            VisibleStep.SIMULATION_RESULT_OPENED,
+            project_path="D:/repo/demo/top.xpr",
+        )
+
+        self.assertTrue(result.success)
+        self.assertGreater(len(server.received_scripts), 0)
+        self.assertIn("fpga_mcp_ensure_project_open", server.received_scripts[-1])
+        self.assertIn("launch_simulation", server.received_scripts[-1])
+
+    def test_ila_routes_exist_for_modern_vivado(self) -> None:
+        config_route = resolve_visible_step_route(VisibleStep.ILA_CONFIG_OPENED, "2025.2")
+        capture_route = resolve_visible_step_route(VisibleStep.ILA_CAPTURE_OPENED, "2025.2")
+
+        self.assertTrue(config_route.implemented)
+        self.assertEqual(config_route.target_context, "hardware_ila_config_view")
+        self.assertIn("Hardware Manager", config_route.preferred_views)
+        self.assertTrue(capture_route.implemented)
+        self.assertEqual(capture_route.target_context, "hardware_ila_capture_view")
+        self.assertIn("display_hw_ila_data", capture_route.tcl_hints)
+
+    def test_build_navigation_uses_project_reuse_helper_before_design_views(self) -> None:
+        script = _build_navigation_script(
+            VisibleStep.IMPLEMENTATION_COMPLETED,
+            project_path="D:/repo/demo/top.xpr",
+            report_paths=[],
+            file_paths=[],
+        )
+
+        self.assertIn("fpga_mcp_ensure_project_open {D:/repo/demo/top.xpr}", script)
+        self.assertIn("string equal -nocase", script)
+        self.assertIn("open_impl_design", script)
+
+    def test_bitstream_navigation_uses_project_reuse_helper_before_design_views(self) -> None:
+        script = _build_navigation_script(
+            VisibleStep.BITSTREAM_COMPLETED,
+            project_path="D:/repo/demo/top.xpr",
+            report_paths=[],
+            file_paths=[],
+        )
+
+        self.assertIn("fpga_mcp_ensure_project_open {D:/repo/demo/top.xpr}", script)
+        self.assertIn("open_run impl_1", script)
+        self.assertIn("open_impl_design", script)
+        self.assertIn('set fpga_mcp_nav_result "bitstream_completed"', script)
+
+    def test_build_navigation_supports_v2_block_sim_and_ila_steps(self) -> None:
+        bd_script = _build_navigation_script(
+            VisibleStep.BLOCK_DESIGN_OPENED,
+            project_path="D:/repo/demo/top.xpr",
+            report_paths=[],
+            file_paths=["D:/repo/demo/design_1.bd"],
+        )
+        sim_script = _build_navigation_script(
+            VisibleStep.SIMULATION_RESULT_OPENED,
+            project_path="D:/repo/demo/top.xpr",
+            report_paths=[],
+            file_paths=[],
+        )
+        ila_script = _build_navigation_script(
+            VisibleStep.ILA_CAPTURE_OPENED,
+            project_path=None,
+            report_paths=[],
+            file_paths=["hw_ila_1"],
+        )
+
+        self.assertIn("fpga_mcp_resolve_bd_design", bd_script)
+        self.assertIn("open_bd_design", bd_script)
+        self.assertIn("launch_simulation", sim_script)
+        self.assertIn("fpga_mcp_ensure_hw_context", ila_script)
+        self.assertIn('proc fpga_mcp_select_hw_device {{part_hint "xc7z020"}}', ila_script)
+        self.assertIn("global fpga_mcp_active_hw_device", ila_script)
+        self.assertIn("current_hw_device $fpga_mcp_active_hw_device", ila_script)
+        self.assertIn("refresh_hw_device $fpga_mcp_active_hw_device", ila_script)
+        self.assertIn("refresh_hw_ila $fpga_mcp_hw_ila", ila_script)
+        self.assertIn("upload_hw_ila_data", ila_script)
 
     def test_navigation_scripts_finish_without_top_level_return(self) -> None:
         project_script = _build_navigation_script(

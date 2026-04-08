@@ -74,6 +74,22 @@ Ubuntu：
 
 不满足复用条件时，旧会话会被关闭并重建。
 
+### 同工程平滑切换
+
+当以下条件同时满足时，session / toolchain 会优先复用当前工程上下文，不再做额外 welcome / project-selection 往返：
+
+- session 健康
+- `workspace_id` 不变
+- `project_path` 不变
+- 工具链绑定不变
+
+在这条路径下：
+
+- `open_project` 会先检查当前 GUI 已打开的工程，只有工程不一致时才重开。
+- `sources_updated` / `constraints_updated` 优先直接导航到文件或 Sources / Constraints 上下文。
+- `synthesis_completed` / `implementation_completed` / `timing_report_opened` 优先在当前工程内切视图，不制造额外 reopen。
+- 显式 `close_project` 仍会关闭工程，并清理 session 中缓存的工程可视上下文。
+
 ## 探活
 
 ### 探活策略
@@ -111,17 +127,17 @@ Ubuntu：
 ### 真实 GUI 导航实现
 
 - `project_opened`
-  通过 `open_project` 打开目标工程，并刷新 Sources 相关上下文。
+  通过 `open_project` 打开目标工程；若当前 session 已经停留在同一工程，则只刷新 Sources 相关上下文。
 - `sources_updated`
-  通过 `open_files` / `open_file` 尝试在 Vivado 编辑器中打开目标 RTL 文件。
+  在同一工程内优先复用当前 GUI 上下文，通过 `open_files` / `open_file` 尝试在 Vivado 编辑器中打开目标 RTL 文件。
 - `constraints_updated`
-  通过 `open_files` / `open_file` 尝试打开目标 XDC 文件。
+  在同一工程内优先复用当前 GUI 上下文，通过 `open_files` / `open_file` 尝试打开目标 XDC 文件。
 - `synthesis_completed`
-  通过 `open_run synth_1` 和 `open_synth_design` 切到综合后设计。
+  在同一工程内通过 `open_run synth_1` 和 `open_synth_design` 切到综合后设计。
 - `implementation_completed`
-  通过 `open_run impl_1` 和 `open_impl_design` 切到实现后设计。
+  在同一工程内通过 `open_run impl_1` 和 `open_impl_design` 切到实现后设计。
 - `timing_report_opened`
-  先尝试 `open_impl_design`，再执行 `report_timing_summary -name FPGA_MCP_TIMING_SUMMARY` 打开时序报告上下文。
+  在同一工程内先尝试 `open_impl_design`，再执行 `report_timing_summary -name FPGA_MCP_TIMING_SUMMARY` 打开时序报告上下文。
 
 ### v1 预留 step
 
@@ -154,6 +170,7 @@ Ubuntu：
 
 - `project_opened` 在不同 Vivado 版本下可能停留在 Project Summary、Project Manager 或来源文件页签，但都属于“工程已打开 + Sources 上下文已可见”的允许范围。
 - `sources_updated` / `constraints_updated` 依赖 `open_files` / `open_file` 候选命令，不同版本走到的具体编辑器落点可能不同。
+- 若当前 session 已丢失、当前工程与目标工程不一致，或 GUI 内部状态不可恢复，toolchain / session 仍会执行必要 reopen；OPT-001 只优化“同 session + 同 project + session 健康”路径。
 - 当前 transport 只管理“由 MCP 启动并持有”的 Vivado GUI 会话，不附着用户手工打开的任意外部 Vivado 进程。
 
 这不影响 v1 当前已实现的契约：

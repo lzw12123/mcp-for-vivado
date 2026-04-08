@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/orchestration/workflow-context.schema.json",
+  "title": "WorkflowContext",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "workflow_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workspace_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "project_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "active_bd_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "toolchain_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "design_intent": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "hardware_context": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "risk_policy": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "loop_state": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "running",
+        "waiting_for_input",
+        "waiting_for_confirmation",
+        "blocked",
+        "succeeded",
+        "failed",
+        "canceled"
+      ]
+    },
+    "current_iteration_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "last_parameter_inference_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "last_action_proposal_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "pending_confirmation_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "delta_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "artifact_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "simulation_context_inventory_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "coverage_inventory_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "coverage_proof_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "last_post_design_simulation_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "post_design_functional_policy_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "simulation_reentry_priority": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "timing_first",
+        "simulation_first",
+        "policy_driven",
+        null
+      ]
+    },
+    "task_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "updated_at": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "workflow_id",
+    "workspace_id",
+    "project_path",
+    "active_bd_path",
+    "toolchain_id",
+    "session_id",
+    "design_intent",
+    "hardware_context",
+    "risk_policy",
+    "loop_state",
+    "current_iteration_index",
+    "last_parameter_inference_ref",
+    "last_action_proposal_ref",
+    "pending_confirmation_id",
+    "delta_refs",
+    "evidence_refs",
+    "artifact_refs",
+    "simulation_context_inventory_ref",
+    "coverage_inventory_ref",
+    "coverage_proof_refs",
+    "last_post_design_simulation_ref",
+    "post_design_functional_policy_ref",
+    "simulation_reentry_priority",
+    "task_ids",
+    "updated_at"
+  ]
+}

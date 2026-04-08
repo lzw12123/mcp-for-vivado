@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/orchestration/workflow-event.schema.json",
+  "title": "WorkflowEvent",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "workflow_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "iteration_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "workflow_started",
+        "iteration_started",
+        "parameter_inference_completed",
+        "action_proposed",
+        "transition_evaluated",
+        "transition_selected",
+        "transition_rejected",
+        "requires_confirmation",
+        "requires_user_input",
+        "execution_dispatched",
+        "evidence_ingested",
+        "context_updated",
+        "workflow_blocked",
+        "workflow_completed",
+        "workflow_failed",
+        "workflow_canceled"
+      ]
+    },
+    "workflow_state": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "running",
+        "waiting_for_input",
+        "waiting_for_confirmation",
+        "blocked",
+        "succeeded",
+        "failed",
+        "canceled"
+      ]
+    },
+    "iteration_phase": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "intent_sync",
+        "parameter_inference",
+        "action_planning",
+        "risk_evaluation",
+        "execution_dispatch",
+        "evidence_ingest",
+        "context_update",
+        "iteration_finalize",
+        null
+      ]
+    },
+    "task_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "parameter_inference_result": {
+      "anyOf": [
+        {
+          "$ref": "https://fpga-mcp.local/schemas/orchestration/parameter-inference-result.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "action_proposal": {
+      "anyOf": [
+        {
+          "$ref": "https://fpga-mcp.local/schemas/orchestration/action-proposal.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "confirmation_request": {
+      "anyOf": [
+        {
+          "$ref": "https://fpga-mcp.local/schemas/orchestration/confirmation-request.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "delta_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "timestamp",
+    "workflow_id",
+    "iteration_id",
+    "event_type",
+    "workflow_state",
+    "iteration_phase",
+    "task_id",
+    "summary",
+    "parameter_inference_result",
+    "action_proposal",
+    "confirmation_request",
+    "delta_refs",
+    "evidence_refs",
+    "data"
+  ]
+}

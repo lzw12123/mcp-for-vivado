@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/orchestration/design-delta.schema.json",
+  "title": "DesignDelta",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "delta_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workflow_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_domain": {
+      "type": "string",
+      "enum": [
+        "ip",
+        "block_design",
+        "simulation",
+        "ila",
+        "timing",
+        "project"
+      ]
+    },
+    "change_type": {
+      "type": "string",
+      "enum": [
+        "create",
+        "update",
+        "delete",
+        "connect",
+        "configure",
+        "insert",
+        "apply_constraint",
+        "package",
+        "generate",
+        "other"
+      ]
+    },
+    "affected_objects": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "object_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "object_ref": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "object_type",
+          "object_ref"
+        ]
+      }
+    },
+    "change_representation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "before_after",
+            "patch",
+            "operations",
+            "snippet",
+            "reference"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "before": {
+          "type": "object"
+        },
+        "after": {
+          "type": "object"
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "mode",
+        "summary"
+      ]
+    },
+    "risk_level": {
+      "type": "string",
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ]
+    },
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source_type": {
+          "type": "string",
+          "enum": [
+            "ai_proposed",
+            "ai_applied",
+            "user_confirmed",
+            "system_generated"
+          ]
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "produced_by_task_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "produced_at": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "source_type",
+        "source_ref",
+        "produced_by_task_id",
+        "produced_at"
+      ]
+    }
+  },
+  "required": [
+    "delta_id",
+    "workflow_id",
+    "target_domain",
+    "change_type",
+    "affected_objects",
+    "change_representation",
+    "risk_level",
+    "audit"
+  ]
+}

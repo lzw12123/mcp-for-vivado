@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/orchestration/workflow-result.schema.json",
+  "title": "WorkflowResult",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "workflow_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workspace_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "running",
+        "waiting_for_input",
+        "waiting_for_confirmation",
+        "blocked",
+        "succeeded",
+        "failed",
+        "canceled"
+      ]
+    },
+    "current_iteration_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "last_iteration_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "last_completed_task_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "delta_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "latest_parameter_inference": {
+      "anyOf": [
+        {
+          "$ref": "https://fpga-mcp.local/schemas/orchestration/parameter-inference-result.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "latest_action_proposal": {
+      "anyOf": [
+        {
+          "$ref": "https://fpga-mcp.local/schemas/orchestration/action-proposal.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pending_confirmation": {
+      "anyOf": [
+        {
+          "$ref": "https://fpga-mcp.local/schemas/orchestration/confirmation-request.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "task_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "workflow_id",
+    "workspace_id",
+    "state",
+    "current_iteration_index",
+    "summary",
+    "last_iteration_id",
+    "last_completed_task_id",
+    "delta_refs",
+    "evidence_refs",
+    "latest_parameter_inference",
+    "latest_action_proposal",
+    "pending_confirmation",
+    "task_ids",
+    "data"
+  ]
+}

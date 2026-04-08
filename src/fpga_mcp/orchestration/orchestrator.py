@@ -180,6 +180,13 @@ class Orchestrator:
             return toolchain
         if toolchain is None:
             closed = workspace.active_project_path
+            session = (
+                self.session_manager.get_session(workspace.active_session_id)
+                if workspace.active_session_id
+                else None
+            )
+            if session is not None:
+                self._clear_session_project_context(session)
             workspace.active_project_path = None
             return {
                 "workspace_id": workspace_id,
@@ -236,7 +243,7 @@ class Orchestrator:
             )
 
         closed_path = workspace.active_project_path
-        session.project_path = None
+        self._clear_session_project_context(session)
         workspace.active_project_path = None
         return {
             "workspace_id": workspace_id,
@@ -298,6 +305,131 @@ class Orchestrator:
             session_id=workspace.active_session_id,
         )
         self._run_build(task, workspace, task_type=TaskType.RUN_IMPLEMENTATION)
+        return task.task_id
+
+    def generate_bitstream(self, workspace_id: str) -> RequiresUserInput | str:
+        workspace = self.get_or_create_workspace(workspace_id)
+        if not self._has_effective_binding(workspace):
+            return self._requires_toolchain_selection(workspace_id)
+
+        task = self.task_manager.create_task(
+            workspace_id,
+            TaskType.GENERATE_BITSTREAM,
+            session_id=workspace.active_session_id,
+        )
+        self._run_build(task, workspace, task_type=TaskType.GENERATE_BITSTREAM)
+        return task.task_id
+
+    def configure_debug_ila(
+        self,
+        workspace_id: str,
+        *,
+        clock_port: str,
+        probe_ports: list[str],
+        ila_core_name: str = "u_ila_leds",
+        sample_depth: int = 1024,
+    ) -> RequiresUserInput | str:
+        workspace = self.get_or_create_workspace(workspace_id)
+        if not self._has_effective_binding(workspace):
+            return self._requires_toolchain_selection(workspace_id)
+
+        task = self.task_manager.create_task(
+            workspace_id,
+            TaskType.CONFIGURE_DEBUG_ILA,
+            session_id=workspace.active_session_id,
+        )
+        self._run_configure_debug_ila(
+            task,
+            workspace,
+            clock_port=clock_port,
+            probe_ports=probe_ports,
+            ila_core_name=ila_core_name,
+            sample_depth=sample_depth,
+        )
+        return task.task_id
+
+    def download_bitstream(
+        self,
+        workspace_id: str,
+        *,
+        bitstream_path: str | None = None,
+        hw_server_url: str = "127.0.0.1:3121",
+        hw_target_substring: str | None = None,
+        device_part: str = "xc7z020",
+        ltx_path: str | None = None,
+    ) -> RequiresUserInput | str:
+        workspace = self.get_or_create_workspace(workspace_id)
+        if not self._has_effective_binding(workspace):
+            return self._requires_toolchain_selection(workspace_id)
+
+        task = self.task_manager.create_task(
+            workspace_id,
+            TaskType.DOWNLOAD_BITSTREAM,
+            session_id=workspace.active_session_id,
+        )
+        self._run_download_bitstream(
+            task,
+            workspace,
+            bitstream_path=bitstream_path,
+            hw_server_url=hw_server_url,
+            hw_target_substring=hw_target_substring,
+            device_part=device_part,
+            ltx_path=ltx_path,
+        )
+        return task.task_id
+
+    def probe_hardware(
+        self,
+        workspace_id: str,
+        *,
+        hw_server_url: str = "127.0.0.1:3121",
+        hw_target_substring: str | None = None,
+        device_part: str = "xc7z020",
+    ) -> RequiresUserInput | str:
+        workspace = self.get_or_create_workspace(workspace_id)
+        if not self._has_effective_binding(workspace):
+            return self._requires_toolchain_selection(workspace_id)
+
+        task = self.task_manager.create_task(
+            workspace_id,
+            TaskType.PROBE_HARDWARE,
+            session_id=workspace.active_session_id,
+        )
+        self._run_probe_hardware(
+            task,
+            workspace,
+            hw_server_url=hw_server_url,
+            hw_target_substring=hw_target_substring,
+            device_part=device_part,
+        )
+        return task.task_id
+
+    def capture_ila(
+        self,
+        workspace_id: str,
+        *,
+        hw_server_url: str = "127.0.0.1:3121",
+        hw_target_substring: str | None = None,
+        device_part: str = "xc7z020",
+        ila_selector: str | None = None,
+    ) -> RequiresUserInput | str:
+        workspace = self.get_or_create_workspace(workspace_id)
+        if not self._has_effective_binding(workspace):
+            return self._requires_toolchain_selection(workspace_id)
+
+        task = self.task_manager.create_task(
+            workspace_id,
+            TaskType.CAPTURE_ILA,
+            session_id=workspace.active_session_id,
+        )
+        self._run_capture_ila(
+            task,
+            workspace,
+            hw_server_url=hw_server_url,
+            hw_target_substring=hw_target_substring,
+            device_part=device_part,
+            ila_selector=ila_selector,
+        )
         return task.task_id
 
     def read_timing_summary(self, workspace_id: str) -> RequiresUserInput | str:
@@ -576,7 +708,7 @@ class Orchestrator:
                 degraded_message = "Failed to switch Vivado GUI to synthesized design view."
                 success_summary = "Synthesis finished successfully."
                 degraded_summary = "Synthesis finished, but GUI sync degraded."
-            else:
+            elif task_type is TaskType.RUN_IMPLEMENTATION:
                 result = session_adapter.run_implementation(
                     toolchain,
                     project_path=workspace.active_project_path,
@@ -586,6 +718,16 @@ class Orchestrator:
                 degraded_message = "Failed to switch Vivado GUI to implemented design view."
                 success_summary = "Implementation finished successfully."
                 degraded_summary = "Implementation finished, but GUI sync degraded."
+            else:
+                result = session_adapter.generate_bitstream(
+                    toolchain,
+                    project_path=workspace.active_project_path,
+                    execution_mode=VivadoExecutionMode.SESSION_SCRIPT,
+                )
+                step = VisibleStep.BITSTREAM_COMPLETED
+                degraded_message = "Failed to refresh Vivado after bitstream generation."
+                success_summary = "Bitstream generated successfully."
+                degraded_summary = "Bitstream generated, but GUI sync degraded."
 
             if not result.success:
                 self._complete_failed_adapter_result(task, result)
@@ -707,6 +849,338 @@ class Orchestrator:
                 warnings=result.warnings,
                 error=None,
                 visible_step_status=None,
+            )
+        finally:
+            self._release_session(task)
+
+    def _run_download_bitstream(
+        self,
+        task: TaskRecord,
+        workspace: WorkspaceContext,
+        *,
+        bitstream_path: str | None,
+        hw_server_url: str,
+        hw_target_substring: str | None,
+        device_part: str,
+        ltx_path: str | None,
+    ) -> None:
+        self.task_manager.start_task(task)
+        try:
+            if self._cancel_if_requested(task):
+                return
+            if not workspace.active_project_path and not bitstream_path:
+                self._fail(
+                    task,
+                    code="PROJECT_NOT_OPEN",
+                    category=ErrorCategory.VALIDATION,
+                    message="No active project is open for this workspace.",
+                    detail="Download requires an active project or an explicit bitstream path.",
+                    retryable=False,
+                )
+                return
+
+            toolchain = self._resolve_toolchain(workspace, task)
+            if toolchain is None:
+                return
+            session = self._prepare_session(
+                task,
+                workspace,
+                toolchain,
+                project_path=workspace.active_project_path,
+                require_project_match=bool(workspace.active_project_path),
+                progress_hint="Preparing Vivado hardware-programming session",
+            )
+            if session is None:
+                return
+
+            resolved_bitstream_path = bitstream_path or self._default_bitstream_path(workspace.active_project_path or "")
+            resolved_ltx_path = ltx_path or self._default_ltx_path(
+                workspace.active_project_path or "",
+                resolved_bitstream_path,
+            )
+            if resolved_bitstream_path is None:
+                self._fail(
+                    task,
+                    code="BITSTREAM_PATH_UNRESOLVED",
+                    category=ErrorCategory.VALIDATION,
+                    message="Unable to infer bitstream path from the active project.",
+                    detail=workspace.active_project_path,
+                    retryable=False,
+                )
+                return
+
+            self.task_manager.set_stage(task, TaskStage.TOOL_EXECUTION, "Programming hardware device")
+            result = self._adapter_for_session(session).program_hardware_device(
+                toolchain,
+                bitstream_path=resolved_bitstream_path,
+                hw_server_url=hw_server_url,
+                hw_target_substring=hw_target_substring,
+                device_part=device_part,
+                ltx_path=resolved_ltx_path,
+                execution_mode=VivadoExecutionMode.SESSION_SCRIPT,
+            )
+            if not result.success:
+                self._complete_failed_adapter_result(task, result)
+                return
+
+            outputs = {
+                "project_path": workspace.active_project_path,
+                "report_paths": result.reports,
+                "artifact_paths": result.artifacts,
+                "session_id": workspace.active_session_id,
+            }
+            if result.data:
+                outputs["data"] = result.data
+            if workspace.active_project_path:
+                self._complete_successful_adapter_result(
+                    task,
+                    workspace,
+                    result,
+                    step=VisibleStep.PROJECT_OPENED,
+                    degraded_message="Bitstream downloaded, but GUI sync back to the project view degraded.",
+                    success_summary="Bitstream downloaded successfully and project view restored.",
+                    degraded_summary="Bitstream downloaded, but project-view restore degraded.",
+                    extra_outputs={"session_id": workspace.active_session_id},
+                )
+            else:
+                self.task_manager.complete(
+                    task=task,
+                    state=TaskState.SUCCEEDED,
+                    summary="Bitstream downloaded successfully.",
+                    outputs=outputs,
+                    metrics=result.metrics,
+                    warnings=result.warnings,
+                    error=None,
+                    visible_step_status=None,
+                )
+        finally:
+            self._release_session(task)
+
+    def _run_configure_debug_ila(
+        self,
+        task: TaskRecord,
+        workspace: WorkspaceContext,
+        *,
+        clock_port: str,
+        probe_ports: list[str],
+        ila_core_name: str,
+        sample_depth: int,
+    ) -> None:
+        self.task_manager.start_task(task)
+        try:
+            if self._cancel_if_requested(task):
+                return
+            if not workspace.active_project_path:
+                self._fail(
+                    task,
+                    code="PROJECT_NOT_OPEN",
+                    category=ErrorCategory.VALIDATION,
+                    message="No active project is open for this workspace.",
+                    detail="Open a project before configuring ILA debug probes.",
+                    retryable=False,
+                )
+                return
+
+            toolchain = self._resolve_toolchain(workspace, task)
+            if toolchain is None:
+                return
+            session = self._prepare_session(
+                task,
+                workspace,
+                toolchain,
+                project_path=workspace.active_project_path,
+                require_project_match=True,
+                progress_hint="Preparing Vivado session for ILA configuration",
+            )
+            if session is None:
+                return
+
+            self.task_manager.set_stage(task, TaskStage.PROJECT_PREPARE, "Configuring project ILA debug core")
+            result = self._adapter_for_session(session).configure_debug_ila(
+                toolchain,
+                project_path=workspace.active_project_path,
+                clock_port=clock_port,
+                probe_ports=probe_ports,
+                ila_core_name=ila_core_name,
+                sample_depth=sample_depth,
+                execution_mode=VivadoExecutionMode.SESSION_SCRIPT,
+            )
+            if not result.success:
+                self._complete_failed_adapter_result(task, result)
+                return
+
+            self._complete_successful_adapter_result(
+                task,
+                workspace,
+                result,
+                step=VisibleStep.PROJECT_OPENED,
+                degraded_message="ILA debug core was configured, but GUI sync back to the project view degraded.",
+                success_summary="ILA debug core configured successfully.",
+                degraded_summary="ILA debug core configured, but project-view restore degraded.",
+                extra_outputs={"session_id": workspace.active_session_id},
+            )
+        finally:
+            self._release_session(task)
+
+    def _run_probe_hardware(
+        self,
+        task: TaskRecord,
+        workspace: WorkspaceContext,
+        *,
+        hw_server_url: str,
+        hw_target_substring: str | None,
+        device_part: str,
+    ) -> None:
+        self.task_manager.start_task(task)
+        try:
+            if self._cancel_if_requested(task):
+                return
+            toolchain = self._resolve_toolchain(workspace, task)
+            if toolchain is None:
+                return
+            session = self._prepare_session(
+                task,
+                workspace,
+                toolchain,
+                project_path=workspace.active_project_path,
+                require_project_match=False,
+                progress_hint="Preparing Vivado hardware probe session",
+            )
+            if session is None:
+                return
+
+            self.task_manager.set_stage(task, TaskStage.TOOL_EXECUTION, "Probing hardware status")
+            result = self._adapter_for_session(session).probe_hardware_device(
+                toolchain,
+                project_path=workspace.active_project_path,
+                hw_server_url=hw_server_url,
+                hw_target_substring=hw_target_substring,
+                device_part=device_part,
+                execution_mode=VivadoExecutionMode.SESSION_SCRIPT,
+            )
+            if not result.success:
+                self._complete_failed_adapter_result(task, result)
+                return
+
+            outputs = {
+                "project_path": workspace.active_project_path,
+                "report_paths": result.reports,
+                "artifact_paths": result.artifacts,
+                "session_id": workspace.active_session_id,
+            }
+            if result.data:
+                outputs["data"] = result.data
+            self.task_manager.complete(
+                task=task,
+                state=TaskState.SUCCEEDED,
+                summary="Hardware status collected successfully.",
+                outputs=outputs,
+                metrics=result.metrics,
+                warnings=result.warnings,
+                error=None,
+                visible_step_status=None,
+            )
+        finally:
+            self._release_session(task)
+
+    def _run_capture_ila(
+        self,
+        task: TaskRecord,
+        workspace: WorkspaceContext,
+        *,
+        hw_server_url: str,
+        hw_target_substring: str | None,
+        device_part: str,
+        ila_selector: str | None,
+    ) -> None:
+        self.task_manager.start_task(task)
+        try:
+            if self._cancel_if_requested(task):
+                return
+            if not workspace.active_project_path:
+                self._fail(
+                    task,
+                    code="PROJECT_NOT_OPEN",
+                    category=ErrorCategory.VALIDATION,
+                    message="No active project is open for this workspace.",
+                    detail="Open a project before opening the hardware ILA capture view.",
+                    retryable=False,
+                )
+                return
+
+            toolchain = self._resolve_toolchain(workspace, task)
+            if toolchain is None:
+                return
+            session = self._prepare_session(
+                task,
+                workspace,
+                toolchain,
+                project_path=workspace.active_project_path,
+                require_project_match=False,
+                progress_hint="Preparing Vivado ILA capture session",
+            )
+            if session is None:
+                return
+
+            self.task_manager.set_stage(task, TaskStage.TOOL_EXECUTION, "Refreshing hardware and uploading ILA data")
+            result = self._adapter_for_session(session).probe_hardware_device(
+                toolchain,
+                project_path=workspace.active_project_path,
+                hw_server_url=hw_server_url,
+                hw_target_substring=hw_target_substring,
+                device_part=device_part,
+                execution_mode=VivadoExecutionMode.SESSION_SCRIPT,
+            )
+            if not result.success:
+                self._complete_failed_adapter_result(task, result)
+                return
+
+            result_data = dict(result.data) if isinstance(result.data, dict) else {}
+            hw_ila_names = result_data.get("hw_ila_names")
+            resolved_ila_selector = ila_selector.strip() if isinstance(ila_selector, str) and ila_selector.strip() else None
+            if resolved_ila_selector is None and isinstance(hw_ila_names, list):
+                resolved_ila_selector = next(
+                    (str(item).strip() for item in hw_ila_names if isinstance(item, str) and str(item).strip()),
+                    None,
+                )
+            if resolved_ila_selector is None:
+                self._fail(
+                    task,
+                    code="HW_ILA_NOT_FOUND",
+                    category=ErrorCategory.ENVIRONMENT,
+                    message="No hardware ILA cores are visible on the programmed device.",
+                    detail=device_part,
+                    retryable=True,
+                )
+                return
+
+            visible_status, warnings, summary, state = self._finalize_with_visibility(
+                task,
+                workspace,
+                step=VisibleStep.ILA_CAPTURE_OPENED,
+                success_summary="ILA capture opened successfully.",
+                degraded_summary="ILA data uploaded, but GUI capture view degraded.",
+                degraded_message="Failed to open Vivado ILA capture view.",
+                file_paths=[resolved_ila_selector],
+            )
+            result_data["selected_hw_ila"] = resolved_ila_selector
+            result_data["capture_uploaded"] = True
+            outputs = {
+                "project_path": workspace.active_project_path,
+                "report_paths": result.reports,
+                "artifact_paths": result.artifacts,
+                "session_id": workspace.active_session_id,
+                "data": result_data,
+            }
+            self.task_manager.complete(
+                task=task,
+                state=state,
+                summary=summary,
+                outputs=outputs,
+                metrics=result.metrics,
+                warnings=list(result.warnings) + warnings,
+                error=None,
+                visible_step_status=visible_status,
             )
         finally:
             self._release_session(task)
@@ -962,6 +1436,29 @@ class Orchestrator:
             return VisibleStep.CONSTRAINTS_UPDATED
         return VisibleStep.SOURCES_UPDATED
 
+    def _default_bitstream_path(self, project_path: str) -> str | None:
+        if not project_path:
+            return None
+        normalized_project_path = str(Path(project_path).resolve(strict=False))
+        try:
+            project = self.adapter.project_parser.get_summary(normalized_project_path)
+        except Exception:
+            return None
+        run_dir = Path(normalized_project_path).parent / f"{Path(normalized_project_path).stem}.runs" / "impl_1"
+        return str((run_dir / f"{project.top or project.project_name}.bit").resolve(strict=False))
+
+    def _default_ltx_path(self, project_path: str, bitstream_path: str | None) -> str | None:
+        candidate = None
+        if bitstream_path:
+            candidate = Path(bitstream_path).with_suffix(".ltx")
+        elif project_path:
+            bit_path = self._default_bitstream_path(project_path)
+            if bit_path:
+                candidate = Path(bit_path).with_suffix(".ltx")
+        if candidate is None or not candidate.exists():
+            return None
+        return str(candidate.resolve(strict=False))
+
     def _cancel_if_requested(self, task: TaskRecord) -> bool:
         if task.cancel_requested or task.state == TaskState.CANCEL_REQUESTED:
             self.task_manager.cancel_at_safe_boundary(task)
@@ -971,6 +1468,11 @@ class Orchestrator:
     def _release_session(self, task: TaskRecord) -> None:
         if task.session_id:
             self.session_manager.release_session(task.session_id, task.task_id)
+
+    def _clear_session_project_context(self, session: VivadoSession) -> None:
+        session.project_path = None
+        session.last_visible_step = None
+        session.last_target_context = None
 
     def _error_with_task_context(
         self,

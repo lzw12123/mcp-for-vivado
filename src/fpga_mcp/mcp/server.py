@@ -42,6 +42,11 @@ class FpgaMcpServer:
                 McpMethod("remove_project_reference", "async", self._remove_project_reference),
                 McpMethod("run_synthesis", "async", self._run_synthesis),
                 McpMethod("run_implementation", "async", self._run_implementation),
+                McpMethod("generate_bitstream", "async", self._generate_bitstream),
+                McpMethod("configure_debug_ila", "async", self._configure_debug_ila),
+                McpMethod("download_bitstream", "async", self._download_bitstream),
+                McpMethod("probe_hardware", "async", self._probe_hardware),
+                McpMethod("capture_ila", "async", self._capture_ila),
                 McpMethod("read_timing_summary", "async", self._read_timing_summary),
                 McpMethod("read_utilization_summary", "async", self._read_utilization_summary),
                 McpMethod("get_task", "sync", self._get_task),
@@ -140,6 +145,66 @@ class FpgaMcpServer:
         workspace_id = self._required_string(params, "workspace_id")
         return self.orchestrator.run_implementation(workspace_id)
 
+    def _generate_bitstream(self, params: dict[str, Any]) -> str | RequiresUserInput:
+        workspace_id = self._required_string(params, "workspace_id")
+        return self.orchestrator.generate_bitstream(workspace_id)
+
+    def _configure_debug_ila(self, params: dict[str, Any]) -> str | RequiresUserInput:
+        workspace_id = self._required_string(params, "workspace_id")
+        clock_port = self._required_string(params, "clock_port")
+        probe_ports = self._required_string_list(params, "probe_ports")
+        ila_core_name = self._optional_string(params, "ila_core_name") or "u_ila_leds"
+        sample_depth = self._optional_int(params, "sample_depth") or 1024
+        return self.orchestrator.configure_debug_ila(
+            workspace_id,
+            clock_port=clock_port,
+            probe_ports=probe_ports,
+            ila_core_name=ila_core_name,
+            sample_depth=sample_depth,
+        )
+
+    def _download_bitstream(self, params: dict[str, Any]) -> str | RequiresUserInput:
+        workspace_id = self._required_string(params, "workspace_id")
+        bitstream_path = self._optional_string(params, "bitstream_path")
+        hw_server_url = self._optional_string(params, "hw_server_url") or "127.0.0.1:3121"
+        hw_target_substring = self._optional_string(params, "hw_target_substring")
+        device_part = self._optional_string(params, "device_part") or "xc7z020"
+        ltx_path = self._optional_string(params, "ltx_path")
+        return self.orchestrator.download_bitstream(
+            workspace_id,
+            bitstream_path=bitstream_path,
+            hw_server_url=hw_server_url,
+            hw_target_substring=hw_target_substring,
+            device_part=device_part,
+            ltx_path=ltx_path,
+        )
+
+    def _probe_hardware(self, params: dict[str, Any]) -> str | RequiresUserInput:
+        workspace_id = self._required_string(params, "workspace_id")
+        hw_server_url = self._optional_string(params, "hw_server_url") or "127.0.0.1:3121"
+        hw_target_substring = self._optional_string(params, "hw_target_substring")
+        device_part = self._optional_string(params, "device_part") or "xc7z020"
+        return self.orchestrator.probe_hardware(
+            workspace_id,
+            hw_server_url=hw_server_url,
+            hw_target_substring=hw_target_substring,
+            device_part=device_part,
+        )
+
+    def _capture_ila(self, params: dict[str, Any]) -> str | RequiresUserInput:
+        workspace_id = self._required_string(params, "workspace_id")
+        hw_server_url = self._optional_string(params, "hw_server_url") or "127.0.0.1:3121"
+        hw_target_substring = self._optional_string(params, "hw_target_substring")
+        device_part = self._optional_string(params, "device_part") or "xc7z020"
+        ila_selector = self._optional_string(params, "ila_selector")
+        return self.orchestrator.capture_ila(
+            workspace_id,
+            hw_server_url=hw_server_url,
+            hw_target_substring=hw_target_substring,
+            device_part=device_part,
+            ila_selector=ila_selector,
+        )
+
     def _read_timing_summary(self, params: dict[str, Any]) -> str | RequiresUserInput:
         workspace_id = self._required_string(params, "workspace_id")
         return self.orchestrator.read_timing_summary(workspace_id)
@@ -214,6 +279,14 @@ class FpgaMcpServer:
                 raise ValueError(f"'{key}[{index}]' must be a non-empty string.")
             normalized.append(value)
         return normalized
+
+    def _optional_int(self, params: dict[str, Any], key: str) -> int | None:
+        value = params.get(key)
+        if value is None:
+            return None
+        if not isinstance(value, int) or value <= 0:
+            raise ValueError(f"'{key}' must be a positive integer when provided.")
+        return value
 
     def _validation_error(self, *, code: str, message: str, detail: str) -> ErrorEnvelope:
         return ErrorEnvelope(

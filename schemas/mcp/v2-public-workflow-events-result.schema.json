@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fpga-mcp.local/schemas/mcp/v2-public-workflow-events-result.schema.json",
+  "title": "V2 Public Workflow Events Result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "stability",
+    "result"
+  ],
+  "properties": {
+    "status": {
+      "const": "ok"
+    },
+    "stability": {
+      "const": "public"
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workflow_id",
+        "events",
+        "page_info"
+      ],
+      "properties": {
+        "workflow_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "https://fpga-mcp.local/schemas/mcp/v2-public-workflow-event.schema.json"
+          }
+        },
+        "page_info": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "limit",
+            "returned",
+            "next_cursor",
+            "has_more"
+          ],
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "returned": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "next_cursor": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "has_more": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

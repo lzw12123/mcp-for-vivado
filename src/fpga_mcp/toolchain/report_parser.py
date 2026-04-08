@@ -22,14 +22,13 @@ _TIMING_SETUP_DETAIL_PATTERN = re.compile(
 _UTILIZATION_ALIASES = {
     "lut": {"slice luts", "clb luts*", "clb luts"},
     "ff": {"slice registers", "clb registers", "registers"},
-    "dsp": {"dsp", "dsp48e1s", "dsp48 blocks"},
+    "dsp": {"dsp", "dsps", "dsp48e1s", "dsp48 blocks"},
     "bram_36": {"block ram tile", "ramb36/fifo*", "ramb36"},
     "bram_18": {"ramb18", "ramb18/fifo*", "block ram tile (18k)"},
 }
 
-_UTILIZATION_ROW = re.compile(
-    r"\|\s*(?P<name>[^|]+?)\s*\|\s*(?P<used>\d+)\s*\|\s*(?P<available>\d+)\s*\|\s*(?P<pct>\d+(?:\.\d+)?)\s*\|"
-)
+_UTILIZATION_INTEGER_TOKEN = re.compile(r"^\d+(?:,\d+)*$")
+_UTILIZATION_PCT_TOKEN = re.compile(r"^(?:<\s*)?\d+(?:\.\d+)?$")
 
 
 class VivadoReportParser:
@@ -47,16 +46,15 @@ class VivadoReportParser:
     def parse_utilization_summary(self, report_path: str) -> UtilizationSummary:
         text = Path(report_path).read_text(encoding="utf-8")
         resources: dict[str, ResourceUsage] = {}
-        for match in _UTILIZATION_ROW.finditer(text):
-            raw_name = match.group("name").strip().lower()
-            canonical = self._canonical_resource_name(raw_name)
-            if canonical is None:
+        for row in self._iter_table_rows(text):
+            parsed = self._parse_utilization_row(row)
+            if parsed is None:
                 continue
-            resources[canonical] = ResourceUsage(
-                used=int(match.group("used")),
-                available=int(match.group("available")),
-                utilization_pct=float(match.group("pct")),
-            )
+            raw_name, used, available, utilization_pct = parsed
+            canonical = self._canonical_resource_name(raw_name)
+            if canonical is None or canonical in resources:
+                continue
+            resources[canonical] = ResourceUsage(used=used, available=available, utilization_pct=utilization_pct)
         return UtilizationSummary(report_path=normalize_path(report_path), resources=resources)
 
     def _extract_float(self, text: str, key: str) -> float | None:
@@ -100,6 +98,45 @@ class VivadoReportParser:
             "tns": float(match.group("tns")),
             "setup_violations": int(match.group("endpoints")),
         }
+
+    def _iter_table_rows(self, text: str) -> list[list[str]]:
+        rows: list[list[str]] = []
+        for line in text.splitlines():
+            stripped = line.strip()
+            if not stripped.startswith("|") or not stripped.endswith("|"):
+                continue
+            columns = [column.strip() for column in stripped.split("|")[1:-1]]
+            if columns:
+                rows.append(columns)
+        return rows
+
+    def _parse_utilization_row(self, columns: list[str]) -> tuple[str, int, int, float] | None:
+        if len(columns) == 4:
+            name, used_token, available_token, pct_token = columns
+        elif len(columns) == 6:
+            name, used_token, _, _, available_token, pct_token = columns
+        else:
+            return None
+
+        used = self._parse_utilization_int(used_token)
+        available = self._parse_utilization_int(available_token)
+        utilization_pct = self._parse_utilization_pct(pct_token)
+        if not name or used is None or available is None or utilization_pct is None:
+            return None
+        return (name.strip().lower(), used, available, utilization_pct)
+
+    def _parse_utilization_int(self, value: str) -> int | None:
+        token = value.strip()
+        if not _UTILIZATION_INTEGER_TOKEN.match(token):
+            return None
+        return int(token.replace(",", ""))
+
+    def _parse_utilization_pct(self, value: str) -> float | None:
+        token = value.strip()
+        if not _UTILIZATION_PCT_TOKEN.match(token):
+            return None
+        normalized = token.replace("<", "").strip()
+        return float(normalized)
 
     def _canonical_resource_name(self, raw_name: str) -> str | None:
         for canonical, aliases in _UTILIZATION_ALIASES.items():

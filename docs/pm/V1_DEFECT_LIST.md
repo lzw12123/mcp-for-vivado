@@ -33,6 +33,7 @@
 ## 2026-03-19 阶段 G 结果
 - MCP 接口与返回壳 smoke 抽查已通过。
 - 工具执行、报告解析与错误映射 smoke 新发现 `V1-DEFECT-006`（`P2`，非阻塞）。
+- `V1-DEFECT-006` 已在后续 parser 回修中关闭。
 - GUI 可视与会话 smoke 抽查已通过。
 - 本轮未发现 GUI/session 新增缺陷。
 
@@ -212,11 +213,23 @@
 - 影响范围：
   - 不阻塞阶段 G smoke 通过
   - 阻碍真实 utilization metrics 的自动化消费
-- 当前状态：`open`
+- 当前状态：`closed`
 - 责任角色：工具链适配工程师
 - 修复说明：
-  - 无
+  - 重写 `parse_utilization_summary()` 的行解析逻辑，不再假定 utilization 报表只有旧版 `| Name | Used | Available | Util% |` 四列格式
+  - 新增对 Vivado 2025.2 真实六列表格 `| Name | Used | Fixed | Prohibited | Available | Util% |` 的兼容解析
+  - 新增 `Util%` 解析规则，支持 `<0.01` 这类真实报表值并归一为数值 `0.01`
+  - 补充 `DSPs` 到标准资源 `dsp` 的别名映射
+  - 保留旧四列格式兼容，不修改 MCP / orchestration / session 冻结协议
 - 验证记录：
   - 2026-03-19：阶段 G smoke 读取真实报表时复现
   - 2026-03-19：真实报表 [utilization_summary.rpt](/D:/ai_playgraund/vivado_mcp/.tmp_phase_e_gui_validation/3f2408d2/demo_project/reports/utilization_summary.rpt) 中可见 `Slice LUTs = 1 / 53200 / <0.01`
-  - 2026-03-19：当前 parser 返回 `lut={'used': 1, 'available': 0, 'utilization_pct': 0.0}`、`ff={'used': 1, 'available': 0, 'utilization_pct': 0.0}`
+  - 2026-03-19：修复前 parser 返回 `lut={'used': 1, 'available': 0, 'utilization_pct': 0.0}`、`ff={'used': 1, 'available': 0, 'utilization_pct': 0.0}`
+  - 2026-03-19：修复后 `VivadoReportParser().parse_utilization_summary(real_report)` 返回 `lut={'used': 1, 'available': 53200, 'utilization_pct': 0.01}`、`ff={'used': 1, 'available': 106400, 'utilization_pct': 0.01}`、`bram_36={'used': 0, 'available': 140, 'utilization_pct': 0.0}`、`bram_18={'used': 0, 'available': 280, 'utilization_pct': 0.0}`、`dsp={'used': 0, 'available': 220, 'utilization_pct': 0.0}`
+  - 2026-03-19：`$env:PYTHONPATH='src'; python -m unittest tests.test_toolchain_adapter -v` 通过
+  - 2026-03-19：`$env:PYTHONPATH='src'; python -m unittest discover -s tests -p "test_*.py" -v` 通过
+
+## 2026-03-19 OPT-001 结果
+- 本轮未发现新增缺陷。
+- 同一 session / 同一 project 下的 GUI 工程页抖动问题已通过代码优化与真实 GUI 验证确认明显收敛，不新增协议层缺陷单。
+- 重跑 `python scripts/stage_g_gui_smoke.py` 时首轮出现一次未复现的 `run_implementation` 瞬时失败；保持原命令立即重跑后通过，当前不足以登记为新缺陷，已在执行日志中记录为观察项。

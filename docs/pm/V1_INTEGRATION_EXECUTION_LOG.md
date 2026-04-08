@@ -8,7 +8,7 @@
 
 ## 当前状态
 - 状态：进行中
-- 当前阶段：阶段 G 进行中，GUI 可视与会话 smoke 已完成，`V1-DEFECT-006` 待处理
+- 当前阶段：阶段 G 收尾中，GUI 可视与会话 smoke 已完成，`V1-DEFECT-006` 已回修待 PM 复核
 - PM 负责人：产品经理线程
 
 ---
@@ -224,6 +224,33 @@
   - timing parser 修复无回退
   - 当前新增缺陷为 `P2`，不阻塞 smoke 通过，但需要后续修复真实 utilization metrics 解析
 
+### 阶段 G 缺陷回修：`V1-DEFECT-006`
+- 执行项：
+  - 读取真实报表 [utilization_summary.rpt](/D:/ai_playgraund/vivado_mcp/.tmp_phase_e_gui_validation/3f2408d2/demo_project/reports/utilization_summary.rpt)
+  - 对比修复前缺陷现象与修复后 parser 输出
+  - `$env:PYTHONPATH='src'; python -m unittest tests.test_toolchain_adapter -v`
+  - `$env:PYTHONPATH='src'; python -m unittest discover -s tests -p "test_*.py" -v`
+- 复现结果：
+  - 修复前 `parse_utilization_summary()` 只兼容旧四列格式，读取 Vivado 2025.2 六列表格时把 `Fixed` 列误当作 `Available`
+  - 修复前真实报表返回 `lut.available = 0`、`ff.available = 0`，且 `<0.01` 被错误落为 `0.0`
+- 修复内容：
+  - utilization parser 改为按表格列数解析，兼容旧四列格式与 Vivado 2025.2 六列表格格式
+  - 为 `Util%` 新增 `<0.01 -> 0.01` 的数值归一化
+  - 为真实报表中的 `DSPs` 补充别名映射到标准资源 `dsp`
+  - 新增 Vivado 2025.2 utilization 表格回归测试
+- 验证结果：
+  - 真实报表现可正确提取：
+    - `lut = used 1 / available 53200 / utilization_pct 0.01`
+    - `ff = used 1 / available 106400 / utilization_pct 0.01`
+    - `bram_36 = used 0 / available 140 / utilization_pct 0.0`
+    - `bram_18 = used 0 / available 280 / utilization_pct 0.0`
+    - `dsp = used 0 / available 220 / utilization_pct 0.0`
+  - 定向回归 11 项通过
+  - 全量回归 44 项通过
+- 结论：
+  - `V1-DEFECT-006` 已关闭
+  - 本轮未引入新的 MCP / orchestration / session 协议变更
+
 ### 阶段 G：发布前 smoke（GUI 可视与会话）
 - 执行项：
   - `python scripts/stage_g_gui_smoke.py`
@@ -251,3 +278,101 @@
   - 本轮未发现新增缺陷
 - 备注：
   - 本轮 smoke 继续沿用阶段 E 的真实 GUI harness，并新增 [stage_g_gui_smoke.py](/D:/ai_playgraund/vivado_mcp/scripts/stage_g_gui_smoke.py) 作为轻量抽查入口
+
+### OPT-001：Vivado GUI 工程页切换抖动优化
+- 执行项：
+  - 阅读交接与约束文档：
+    - [OPT_001_GUI_SWITCHING_SMOOTHNESS_HANDOFF.md](/D:/ai_playgraund/vivado_mcp/docs/pm/OPT_001_GUI_SWITCHING_SMOOTHNESS_HANDOFF.md)
+    - [NEXT_ROUND_OPTIMIZATION_BACKLOG.md](/D:/ai_playgraund/vivado_mcp/docs/pm/NEXT_ROUND_OPTIMIZATION_BACKLOG.md)
+    - [VIVADO_GUI_SESSION_V1.md](/D:/ai_playgraund/vivado_mcp/docs/session/VIVADO_GUI_SESSION_V1.md)
+  - 定向回归：
+    - `python -m unittest tests.test_toolchain_adapter tests.test_vivado_session_manager tests.test_mcp_server -v`
+  - 全量回归：
+    - `python -m unittest discover -s tests -v`
+  - 真实 GUI 优化复验：
+    - `python scripts/opt_001_gui_switching_validation.py`
+  - 真实 GUI 冻结语义复验：
+    - `python scripts/stage_g_gui_smoke.py`
+- 优化范围：
+  - `project_opened`
+  - `sources_updated`
+  - `constraints_updated`
+  - `synthesis_completed`
+  - `implementation_completed`
+  - `timing_report_opened`
+  - `close_project` 后 session 可视上下文清理
+- 改动点：
+  - toolchain session-script 路径改为“同工程优先复用、仅在工程不匹配时 reopen”，并把项目路径比较改为 `string equal -nocase`
+  - `sources_updated` / `constraints_updated` 的 GUI visible-step 导航改为优先复用当前工程上下文，不再在步骤脚本里直接补发 `open_project`
+  - `synthesis_completed` / `implementation_completed` / `timing_report_opened` 在导航前增加“同工程确保已打开”的轻量 helper，仅在工程缺失或不匹配时重开
+  - `close_project` 成功后同步清理 session 的 `project_path`、`last_visible_step`、`last_target_context`
+- 结果：
+  - 定向回归 31 项通过
+  - 全量回归 47 项通过
+  - 真实 GUI 优化复验结果文件已生成：[opt_001_gui_switching_results.json](/D:/ai_playgraund/vivado_mcp/.tmp_phase_e_gui_validation/85690bb7/opt_001_gui_switching_results.json)
+  - 6 个 mandatory visible step 在真实 Vivado 2025.2 GUI 中全部成功，且同一主会话 `vs_b52f049a` 全程复用
+  - 脚本级观察表明：
+    - `add_sources` / `add_constraints` / `run_synthesis` / `run_implementation` 已不再带旧的无条件 `catch {close_project} -> open_project` 前缀
+    - 上述步骤在 session-script 路径下不再以 `close_project` 结尾
+    - `close_project` 脚本不再先 reopen 再关闭
+  - `close_project` 后 session 快照已清理 `project_path`、`last_visible_step`、`last_target_context`
+  - 真实 GUI 阶段 G smoke 复验通过：[stage_g_gui_smoke_results.json](/D:/ai_playgraund/vivado_mcp/.tmp_phase_e_gui_validation/3b8ac048/stage_g_gui_smoke_results.json)
+  - `visibility_error -> partial_success`、`degraded`、`lost` 语义在真实 GUI smoke 中继续成立
+- 额外观察：
+  - 第一次重跑 `stage_g_gui_smoke.py` 时，`run_implementation` 出现一次未复现的瞬时失败；立即原样重跑后通过，因此本轮未登记新缺陷
+- 结论：
+  - OPT-001 代码改动与真实 GUI 复验完成
+  - 同一 session / 同一 project 下的 welcome / project-selection 抖动已明显收敛
+  - 本轮未引入新的 session / visibility 回归
+
+### 优化项 `OPT-001`：同一 session / 同一 project 下减少 GUI 工程页切换抖动
+- 阻断问题修复：
+  - 文件：[manager.py](/D:/ai_playgraund/vivado_mcp/src/fpga_mcp/session/manager.py)
+  - 现象：运行 `python -m unittest tests.test_toolchain_adapter tests.test_vivado_session_manager -v` 前，导入 `fpga_mcp.session.manager` 会触发 `SyntaxError`
+  - 根因：`_build_navigation_script()` 中新引入的 Tcl 片段直接放进 Python `f"""..."""`，其中 `if {![lindex ...]}` 这类 Tcl 花括号被 Python 误判为 f-string 表达式边界
+  - 最小修复：仅把 `VisibleStep.SYNTHESIS_COMPLETED`、`VisibleStep.IMPLEMENTATION_COMPLETED`、`VisibleStep.TIMING_REPORT_OPENED` 三段脚本改写为“普通字符串拼接 + 单点插值”的安全形式，保留既有 Tcl 逻辑，不改 session 协议和运行时语义
+  - 验证：
+    - `python -m py_compile src/fpga_mcp/session/manager.py`
+    - `$env:PYTHONPATH='src'; python -`（导入 `InMemoryVivadoSessionManager` 与 `FpgaMcpServer`）输出 `import_ok`
+- adapter 优化内容：
+  - 调整 [vivado_adapter.py](/D:/ai_playgraund/vivado_mcp/src/fpga_mcp/toolchain/vivado_adapter.py) 的 `SESSION_SCRIPT` 脚本生成逻辑，不再对以下操作无条件执行 `catch {close_project} -> open_project`：
+    - `open_project`
+    - `add_sources`
+    - `add_constraints`
+    - `remove_project_reference`
+    - `run_synthesis`
+    - `run_implementation`
+    - `generate_bitstream`
+  - 新增基于 `current_project` 的 project 复用判断：
+    - 同一 session
+    - 当前 project 路径匹配
+    - 查询当前 project 成功
+    - 则直接复用，不强制 close/reopen
+  - `close_project` 改为只关闭当前已打开工程，不再为执行关闭动作先 reopen 目标工程
+  - `LAUNCH_GUI` 模式保持原有“更新后 `close_project` 持久化”行为；`SESSION_SCRIPT` 模式不再为 `add_sources` / `add_constraints` / `remove_project_reference` 额外 close/reopen
+- 仍会强制 reopen 的场景：
+  - session 中无法成功查询当前 project
+  - 当前没有打开任何 project
+  - 当前 project 与目标 project 不匹配
+  - GUI 状态不可恢复，需要回落到 `catch {close_project}` 后重新 `open_project`
+- 新增 / 更新测试：
+  - [test_toolchain_adapter.py](/D:/ai_playgraund/vivado_mcp/tests/test_toolchain_adapter.py)
+    - `test_session_mode_reuses_matching_project_without_unconditional_reopen`
+    - `test_launch_gui_update_scripts_still_close_project_to_persist`
+    - `test_session_mode_close_project_does_not_reopen_project`
+    - `test_build_scripts_open_design_before_collecting_reports`
+  - [test_vivado_session_manager.py](/D:/ai_playgraund/vivado_mcp/tests/test_vivado_session_manager.py)
+    - 复验既有 `test_build_navigation_uses_project_reuse_helper_before_design_views`
+- 验证命令：
+  - `$env:PYTHONPATH='src'; python -m unittest tests.test_toolchain_adapter tests.test_vivado_session_manager -v`
+  - `$env:PYTHONPATH='src'; python -`（真实 GUI 正向链路：`open_project -> add_sources -> add_constraints -> run_synthesis -> run_implementation -> read_timing_summary`）
+  - `python scripts/stage_g_gui_smoke.py`
+- 验证结果：
+  - 单测 22 项通过
+  - 真实 GUI 正向链路通过，结果 run_id 为 `687482e8`
+  - 从 `open_project` 到 `read_timing_summary` 全程复用同一 session：`vs_e10eb242`
+  - 真实 GUI smoke 通过，结果文件：[stage_g_gui_smoke_results.json](/D:/ai_playgraund/vivado_mcp/.tmp_phase_e_gui_validation/84738aab/stage_g_gui_smoke_results.json)
+  - 本轮未发现新的稳定缺陷
+- 结论：
+  - `OPT-001` 在 adapter 层完成交付并通过真实 GUI 复验
+  - 当前仍可能存在“切换到具体设计视图时的必要 GUI 导航动作”，但已消除主流程中“同一工程被保守 close/reopen 导致的工程页来回跳转”

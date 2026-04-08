@@ -17,12 +17,36 @@ from .models import (
     VisibleStepStatus,
     WorkspaceContext,
 )
+from .v2_manager import InMemoryWorkflowManager
 from .orchestrator import Orchestrator, ToolchainCandidate
+from .v2_models import (
+    SimulationReentryPriority,
+    WorkflowContext,
+    WorkflowDecisionMode,
+    WorkflowEvent,
+    WorkflowEventType,
+    WorkflowIterationPhase,
+    WorkflowIterationRecord,
+    WorkflowResult,
+    WorkflowState,
+)
+from .workflow_execution_bridge import WorkflowExecutionBridge, WorkflowExecutionPlan, WorkflowExecutionTaskResult
+from .workflow_manager import (
+    FileWorkflowStore,
+    InMemoryWorkflowStore,
+    WorkflowManager,
+    WorkflowRecord,
+    WorkflowStore,
+    default_workflow_store_dir,
+)
 
 __all__ = [
     "ErrorCategory",
     "ErrorEnvelope",
+    "FileWorkflowStore",
     "InMemoryTaskManager",
+    "InMemoryWorkflowManager",
+    "InMemoryWorkflowStore",
     "LogEntry",
     "Orchestrator",
     "ToolchainCandidate",
@@ -37,4 +61,20 @@ __all__ = [
     "VisibleStepEvent",
     "VisibleStepStatus",
     "WorkspaceContext",
+    "SimulationReentryPriority",
+    "WorkflowContext",
+    "WorkflowDecisionMode",
+    "WorkflowEvent",
+    "WorkflowEventType",
+    "WorkflowExecutionBridge",
+    "WorkflowExecutionPlan",
+    "WorkflowExecutionTaskResult",
+    "WorkflowIterationPhase",
+    "WorkflowIterationRecord",
+    "WorkflowManager",
+    "WorkflowRecord",
+    "WorkflowResult",
+    "WorkflowState",
+    "WorkflowStore",
+    "default_workflow_store_dir",
 ]

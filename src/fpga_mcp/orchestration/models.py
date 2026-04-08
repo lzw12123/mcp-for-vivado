@@ -21,6 +21,10 @@ class TaskType(StrEnum):
     RUN_SYNTHESIS = "run_synthesis"
     RUN_IMPLEMENTATION = "run_implementation"
     GENERATE_BITSTREAM = "generate_bitstream"
+    CONFIGURE_DEBUG_ILA = "configure_debug_ila"
+    DOWNLOAD_BITSTREAM = "download_bitstream"
+    PROBE_HARDWARE = "probe_hardware"
+    CAPTURE_ILA = "capture_ila"
     READ_TIMING_SUMMARY = "read_timing_summary"
     READ_UTILIZATION_SUMMARY = "read_utilization_summary"
 
@@ -53,9 +57,12 @@ class VisibleStep(StrEnum):
     CONSTRAINTS_UPDATED = "constraints_updated"
     SYNTHESIS_COMPLETED = "synthesis_completed"
     IMPLEMENTATION_COMPLETED = "implementation_completed"
+    BITSTREAM_COMPLETED = "bitstream_completed"
     TIMING_REPORT_OPENED = "timing_report_opened"
     BLOCK_DESIGN_OPENED = "block_design_opened"
     SIMULATION_RESULT_OPENED = "simulation_result_opened"
+    ILA_CONFIG_OPENED = "ila_config_opened"
+    ILA_CAPTURE_OPENED = "ila_capture_opened"
 
 
 class ErrorCategory(StrEnum):
